@@ -85,7 +85,7 @@ internal static class ApplicationCommandLine
                 MainWindowIntegration.SetTrayVisible(true);
             }
 
-            MainWindowIntegration.Activate();
+            MainWindowIntegration.ShowDefaultWindow();
         }
         else if (MainWindowIntegration.IsVisible)
         {

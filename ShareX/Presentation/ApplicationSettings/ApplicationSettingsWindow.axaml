@@ -216,12 +216,12 @@
                             <Border Classes="section-card" controls:SettingsSearch.IsPanel="True">
                                 <StackPanel Spacing="6">
                                     <TextBlock Classes="section-title" Text="{x:Static res:Strings.ApplicationSettingsWindow_TrayActions}"/>
-                                    <Grid ColumnDefinitions="220,*" ColumnSpacing="8">
+                                    <CheckBox Classes="setting" Content="Usar la galería al abrir ShareX y al hacer clic o doble clic en el icono"
+                                              IsChecked="{Binding OpenWorkspaceGalleryOnClick, Mode=TwoWay}"/>
+                                    <Grid ColumnDefinitions="220,*" ColumnSpacing="8" IsEnabled="{Binding !OpenWorkspaceGalleryOnClick}">
                                         <TextBlock Text="{x:Static res:Strings.ApplicationSettingsWindow_OnTrayIconDoubleLeftClickLabel}" VerticalAlignment="Center" FontWeight="Normal"/>
                                         <ComboBox Grid.Column="1" Classes="form-control" ItemsSource="{Binding HotkeyTypeOptions}" SelectedItem="{Binding SelectedTrayLeftDoubleClickAction, Mode=TwoWay}"/>
                                     </Grid>
-                                    <CheckBox Classes="setting" Content="Abrir la galería de espacios de trabajo con un clic"
-                                              IsChecked="{Binding OpenWorkspaceGalleryOnClick, Mode=TwoWay}"/>
                                     <Grid ColumnDefinitions="220,*" ColumnSpacing="8" IsEnabled="{Binding !OpenWorkspaceGalleryOnClick}">
                                         <TextBlock Text="{x:Static res:Strings.ApplicationSettingsWindow_OnTrayIconLeftClickLabel}" VerticalAlignment="Center" FontWeight="Normal"/>
                                         <ComboBox Grid.Column="1" Classes="form-control" ItemsSource="{Binding HotkeyTypeOptions}" SelectedItem="{Binding SelectedTrayLeftClickAction, Mode=TwoWay}"/>

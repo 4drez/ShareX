@@ -59,9 +59,10 @@ public partial class WorkspaceGalleryWindow : Window
     {
         Dispatcher.UIThread.Post(() =>
         {
+            if (ApplicationLifecycle.IsClosing) return;
             if (_instance == null)
             {
-                _instance = new WorkspaceGalleryWindow();
+                _instance = new WorkspaceGalleryWindow { ShowInTaskbar = !ApplicationState.IsTrayUsable };
                 _instance.PlaceAtTray();
                 _instance.Show();
             }

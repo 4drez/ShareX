@@ -1,6 +1,6 @@
 # Galería y espacios de trabajo
 
-Un clic izquierdo en el icono de ShareX abre la galería junto a la bandeja del monitor actual. Un segundo clic sencillo vuelve a activar la misma ventana. El doble clic, el botón central y el menú contextual conservan su configuración.
+Un clic o doble clic izquierdo en el icono de ShareX abre la galería junto a la bandeja del monitor actual. Si ya está abierta, se vuelve a activar la misma galería. Al abrir el ejecutable normalmente o elegir **Mostrar ShareX** también aparece la galería. El inicio silencioso sigue funcionando. Para abrir la ventana grande, elige **Ajustes → Ventana principal de ShareX**.
 
 ## Uso
 
@@ -14,7 +14,7 @@ Un clic izquierdo en el icono de ShareX abre la galería junto a la bandeja del 
 - Haz clic en una miniatura para seleccionarla. **Copiar archivo** o **Ctrl+C** copia el PNG, el MP4 u otro archivo seleccionado para pegarlo con **Ctrl+V**. El menú del botón derecho también permite **Copiar imagen** para pegar la captura directamente en un documento. Haz doble clic o pulsa **Intro** para abrir el archivo.
 - Con el botón derecho puedes **Mostrar en carpeta**, **Cambiar nombre** (**F2**) o **Eliminar** (**Supr**). Al cambiar el nombre se conserva la extensión y se actualiza la ruta en el historial. No se sobrescriben archivos. En Windows, **Eliminar** pide confirmación y envía el archivo local a la Papelera. La opción se desactiva en sistemas sin soporte de Papelera. Se conserva el historial y cualquier copia que hayas subido.
 - El sistema genera las miniaturas de vídeo cuando dispone del códec necesario. Usa **F5** para detectar cambios externos y **Esc** para cerrar.
-- Para restablecer la acción previa del clic, desmarca **Abrir la galería de espacios de trabajo con un clic** en los ajustes de la aplicación, en la sección de acciones de la bandeja. Si también quieres recuperar las rutas habituales, selecciona **Predeterminado** antes de desmarcarla.
+- Para restablecer las acciones anteriores de clic y doble clic, desmarca **Usar la galería al abrir ShareX y al hacer clic o doble clic en el icono** en los ajustes de la aplicación, en la sección de acciones de la bandeja. Si también quieres recuperar las rutas habituales, selecciona **Predeterminado** antes de desmarcarla.
 
 ## Compilación local en Windows x64
 
@@ -44,3 +44,4 @@ Cierra las otras instancias de ShareX y abre el ejecutable con doble clic. El ar
 6. Selecciona una captura y copia el archivo con **Ctrl+C**. Pégalo en una carpeta vacía. Repite con un vídeo desde el menú contextual. Comprueba que solo el doble clic o **Intro** abre el archivo y que al cambiar de espacio se limpia la selección.
 7. Usa copias de prueba para cambiar el nombre de una foto y de un vídeo. Prueba un nombre ya usado, cancela una eliminación y confirma otra. Comprueba la carpeta, la galería y la Papelera de Windows.
 8. Arrastra una foto y un vídeo sobre las miniaturas y comprueba que los originales siguen en su sitio. Repite sobre el nombre de otro espacio, comprueba los nombres en ambas carpetas y verifica que el indicador de destino no ha cambiado.
+9. Con la galería activada y la acción clásica de doble clic configurada como abrir la ventana principal, prueba un clic, dos clics rápidos y varios dobles clics en la bandeja. Abre de nuevo el ejecutable. Solo debe haber una galería. Comprueba que **Ajustes → Ventana principal de ShareX** sigue abriendo la interfaz completa.

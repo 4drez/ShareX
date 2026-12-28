@@ -95,12 +95,18 @@ public static class MainWindowIntegration
                 };
             }
 
-            if (show)
-            {
-                _window.ShowAndActivate();
-                _isVisible = true;
-            }
+            if (show) ShowDefaultWindow();
         });
+    }
+
+    // Normal launches and "Show ShareX" follow the gallery preference. Explicit requests
+    // for the full window (including the gallery's Settings menu) still use Activate.
+    internal static void ShowDefaultWindow()
+    {
+        if (ApplicationState.Settings.OpenWorkspaceGalleryOnClick)
+            WorkspaceGalleryWindow.ShowGallery();
+        else
+            Activate();
     }
 
     public static void Activate()

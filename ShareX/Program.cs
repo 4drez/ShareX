@@ -166,9 +166,10 @@ internal static class Program
             showWelcomeAsync: ShowStartScreenAsync,
             initializeMainWindow: () =>
             {
-                bool showMainWindow = !(StartupOptions.SilentRun || ApplicationState.Settings.SilentRun) ||
+                bool backgroundAction = ApplicationState.Settings.OpenWorkspaceGalleryOnClick && ApplicationCommandLine.HasStartupActions;
+                bool showWindow = !(StartupOptions.SilentRun || ApplicationState.Settings.SilentRun || backgroundAction) ||
                     !ApplicationState.IsTrayUsable;
-                MainWindowIntegration.Initialize(hotkeyHost!.TrayIconService, showMainWindow);
+                MainWindowIntegration.Initialize(hotkeyHost!.TrayIconService, showWindow);
                 ApplicationMenu.Install();
                 ShareX.Tools.MouseHighlighterManager.ActivateOnStartup(
                     ApplicationState.DefaultTaskSettings.ToolsSettings.MouseHighlighterOptions);

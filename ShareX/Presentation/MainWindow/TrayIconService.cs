@@ -168,7 +168,7 @@ internal sealed class DesktopTrayIconService : ITrayIconService
             case TrayMouseButton.Left:
                 if (ApplicationState.Settings.TrayLeftDoubleClickAction == HotkeyType.None)
                 {
-                    await HandleSingleClickAsync();
+                    await HandleLeftClickAsync(doubleClick: false);
                 }
                 else
                 {
@@ -182,7 +182,7 @@ internal sealed class DesktopTrayIconService : ITrayIconService
                     {
                         _leftClickCount = 0;
                         _singleClickTimer.Stop();
-                        await TaskHelpers.ExecuteJob(ApplicationState.Settings.TrayLeftDoubleClickAction);
+                        await HandleLeftClickAsync(doubleClick: true);
                     }
                 }
                 break;
@@ -198,13 +198,15 @@ internal sealed class DesktopTrayIconService : ITrayIconService
         }
     }
 
-    private static System.Threading.Tasks.Task HandleSingleClickAsync()
+    private static System.Threading.Tasks.Task HandleLeftClickAsync(bool doubleClick)
     {
-        if (!ApplicationState.Settings.OpenWorkspaceGalleryOnClick)
-            return TaskHelpers.ExecuteJob(ApplicationState.Settings.TrayLeftClickAction);
-
-        WorkspaceGalleryWindow.ShowGallery();
-        return System.Threading.Tasks.Task.CompletedTask;
+        var settings = ApplicationState.Settings;
+        if (settings.OpenWorkspaceGalleryOnClick)
+        {
+            WorkspaceGalleryWindow.ShowGallery();
+            return System.Threading.Tasks.Task.CompletedTask;
+        }
+        return TaskHelpers.ExecuteJob(doubleClick ? settings.TrayLeftDoubleClickAction : settings.TrayLeftClickAction);
     }
 
     private async void OnSingleClickTimerTick(object? sender, EventArgs e)
@@ -214,7 +216,7 @@ internal sealed class DesktopTrayIconService : ITrayIconService
         if (_leftClickCount == 1)
         {
             _leftClickCount = 0;
-            await HandleSingleClickAsync();
+            await HandleLeftClickAsync(doubleClick: false);
         }
     }
 
@@ -241,7 +243,7 @@ internal sealed class DesktopTrayIconService : ITrayIconService
             if (lostTray && !ApplicationLifecycle.IsClosing && MainWindowIntegration.IsInitialized &&
                 !MainWindowIntegration.IsVisible && !MainWindowIntegration.IsTemporarilyHidden)
             {
-                MainWindowIntegration.Activate();
+                MainWindowIntegration.ShowDefaultWindow();
             }
 
             System.Collections.Generic.IReadOnlyList<TrayMenuNode> nodes = Expand(new MainMenuBuilder(true).BuildTrayMenu());
