@@ -6,7 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text.Json;
+using Newtonsoft.Json;
 using System.Threading;
 using Xunit;
 
@@ -37,7 +37,7 @@ public sealed class WorkspaceCatalogTests : IDisposable
         Directory.CreateDirectory(folder);
         catalog.SelectFolder(folder);
         catalog.SelectFolder(folder + Path.DirectorySeparatorChar);
-        var restored = JsonSerializer.Deserialize<WorkspaceCatalog>(JsonSerializer.Serialize(catalog))!;
+        var restored = JsonConvert.DeserializeObject<WorkspaceCatalog>(JsonConvert.SerializeObject(catalog))!;
         Assert.Equal(Path.Combine(_root.FullName, "Cliente %y"), restored.ActiveFolder);
         Assert.Equal(folder, Assert.Single(restored.Folders));
         Assert.Throws<DirectoryNotFoundException>(() => restored.SelectFolder(Path.Combine(folder, "missing")));
@@ -45,6 +45,29 @@ public sealed class WorkspaceCatalogTests : IDisposable
         restored.SelectFolder(null);
         Assert.Null(restored.ActiveFolder);
         Assert.Single(restored.Folders);
+    }
+
+    [Fact]
+    public void UnlinkingOnlyDropsTheActiveLinkAndKeepsItsFilesAvailableForRelinking()
+    {
+        WorkspaceCatalog catalog = new();
+        string other = _root.CreateSubdirectory("A").FullName;
+        string active = _root.CreateSubdirectory("B").FullName;
+        string file = Write(active, "capture.png");
+        catalog.SelectFolder(other);
+        catalog.SelectFolder(active);
+
+        Assert.True(catalog.UnlinkActive());
+        Assert.Null(catalog.ActiveFolder);
+        Assert.Equal(other, Assert.Single(catalog.Folders));
+        Assert.True(Directory.Exists(active));
+        Assert.Equal("test", File.ReadAllText(file));
+
+        Assert.False(catalog.UnlinkActive());
+        Assert.Equal(other, Assert.Single(catalog.Folders));
+        catalog.SelectFolder(active);
+        Assert.Equal(active, catalog.ActiveFolder);
+        Assert.Equal(new[] { other, active }, catalog.Folders);
     }
 
     [Fact]
@@ -56,6 +79,7 @@ public sealed class WorkspaceCatalogTests : IDisposable
         string movie = Write(b, "recording.mp4");
         string old = Write(_root.FullName, "old.gif");
         Write(a, "notes.txt");
+        Write(a, $"demo-recording-{Guid.NewGuid():N}.mp4");
         Write(Directory.CreateDirectory(Path.Combine(a, "nested")).FullName, "other.png");
         File.SetLastWriteTimeUtc(movie, DateTime.UtcNow.AddMinutes(-5));
         File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddMinutes(-10));

@@ -650,7 +650,7 @@ namespace ShareX
                 fileName += "." + extension.TrimStart('.');
             }
 
-            return fileName;
+            return string.IsNullOrEmpty(taskSettings.CaptureFolder) ? fileName : Path.GetFileName(fileName);
         }
 
         public static string GetScreenshotsFolder(TaskSettings taskSettings = null, TaskMetadata metadata = null)
@@ -712,6 +712,12 @@ namespace ShareX
                 if (!result.Accepted)
                 {
                     metadata?.Dispose();
+                }
+
+                else if (!string.IsNullOrEmpty(taskSettings.CaptureFolder) && !string.IsNullOrEmpty(result.FileName))
+                {
+                    // The field names a file. A pasted path must not move this capture out of its workspace.
+                    result = result with { FileName = Path.GetFileName(result.FileName) };
                 }
 
                 completed(result);

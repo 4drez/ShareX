@@ -43,7 +43,7 @@
         <Grid ColumnDefinitions="212,*">
             <Border Background="{DynamicResource ShareX.Brush.Background.Panel}"
                     BorderBrush="{DynamicResource ShareX.Brush.Border}" BorderThickness="0,0,1,0" Padding="12,18,12,12">
-                <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="9">
+                <Grid RowDefinitions="Auto,*,Auto,Auto,Auto" RowSpacing="9">
                     <TextBlock Text="Espacios de trabajo" FontWeight="SemiBold" FontSize="15" Margin="9,0,0,5"/>
                     <ListBox x:Name="Places" Classes="places" Grid.Row="1" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                         <ListBox.ItemTemplate>
@@ -69,6 +69,13 @@
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <ui:IconPresenter Icon="{x:Static icons:AppIcons.Link}"/>
                             <TextBlock Text="Vincular carpeta"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Grid.Row="4" x:Name="UnlinkButton" HorizontalAlignment="Stretch" IsVisible="False"
+                            Click="OnUnlinkFolder" ToolTip.Tip="Quita el espacio de la lista y conserva la carpeta y todos sus archivos.">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <ui:IconPresenter Icon="{x:Static icons:AppIcons.Minus}"/>
+                            <TextBlock Text="Desvincular"/>
                         </StackPanel>
                     </Button>
                 </Grid>

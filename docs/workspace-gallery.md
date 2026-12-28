@@ -5,6 +5,7 @@ Un clic izquierdo en el icono de ShareX abre la galería junto a la bandeja del 
 ## Uso
 
 - **Nuevo espacio** crea una subcarpeta dentro de la carpeta principal de capturas de ShareX y la selecciona. **Vincular carpeta** permite elegir una carpeta existente. Al seleccionar un espacio se guarda su ruta absoluta. El indicador circular y la línea **Guardar en** identifican el destino.
+- **Desvincular** quita el espacio seleccionado de la lista y vuelve al destino predeterminado. Conserva la carpeta, los archivos y las entradas que ya existían en el historial.
 - **Todas** muestra los archivos de imagen y vídeo que siguen disponibles en el historial, junto con los de las carpetas vinculadas y la carpeta predeterminada actual. Lee solo el primer nivel, sin importar archivos en la base de datos. Incluye los archivos multimedia que ya había en las carpetas. El orden es de modificación más reciente a más antigua.
 - **Todas** mantiene el destino activo. **Predeterminado** restaura las reglas normales de ShareX, incluidas las subcarpetas por fecha y las rutas personalizadas por atajo.
 - Cada captura, cada disparo automático y cada grabación conserva el espacio que estaba seleccionado al iniciarse. En los espacios personalizados se guarda el archivo directamente. Se desactivan «Guardar como» y «Eliminar archivo» para esa operación. Las demás acciones configuradas, incluidas las de subida, se conservan. Cancelar la captura sigue siendo posible.
@@ -19,7 +20,9 @@ Se necesita PowerShell 7, el [SDK de .NET 11](https://dotnet.microsoft.com/downl
 pwsh -File .\Scripts\BuildWorkspaceGallery.ps1
 ```
 
-El script usa el [paquete avalonia-nuget del build original](https://github.com/ShareX/ShareX/actions/runs/52207824980/artifacts/18015421129) para `f37106a` en la carpeta hermana indicada por `NuGet.config`. Si caduca el artefacto, prepara los paquetes siguiendo [Building](cross-platform.md#building) y vuelve a ejecutar el script. Se ejecutan las pruebas de espacios y se genera una versión autónoma sin instalarla.
+Si usas un SDK local, añade `-DotNetPath 'C:\ruta\al\sdk\dotnet.exe'` al comando de PowerShell.
+
+El script usa el [paquete avalonia-nuget del build original](https://github.com/ShareX/ShareX/actions/runs/52207824980/artifacts/18015421129) para `f37106a` en la carpeta hermana indicada por `NuGet.config`. Si caduca el artefacto, prepara los paquetes siguiendo [Building](cross-platform.md#building) y vuelve a ejecutar el script. Se ejecutan las pruebas de espacios y se genera una versión autónoma sin instalarla. El script copia el FFmpeg de la instalación habitual de ShareX si existe y la versión de prueba aún no tiene uno. Para la grabación nativa de Windows no hace falta FFmpeg.
 
 Cierra otras instancias de ShareX antes de probar. Para usar un perfil separado, ejecuta siempre la versión de prueba con el parámetro portátil. Al abrir un perfil nuevo el historial anterior no aparece, pero puedes vincular una carpeta de capturas existente.
 

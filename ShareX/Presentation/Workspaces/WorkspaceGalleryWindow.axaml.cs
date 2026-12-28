@@ -156,6 +156,7 @@ public partial class WorkspaceGalleryWindow : Window
         Places.ItemsSource = places;
         Places.SelectedIndex = _all ? 0 : places.FindIndex(x => x.Active);
         _updatingPlaces = false;
+        UnlinkButton.IsVisible = CanUnlink;
         Destination.Text = path;
         ToolTip.SetTip(Destination, path);
         GalleryTitle.Text = _all ? "Todas las capturas" : (Places.SelectedItem as WorkspaceChoice)?.Name;
@@ -163,7 +164,12 @@ public partial class WorkspaceGalleryWindow : Window
 
     private async void OnPlaceSelected(object? sender, SelectionChangedEventArgs e)
     {
-        if (_updatingPlaces || Places.SelectedItem is not WorkspaceChoice choice) return;
+        if (_updatingPlaces) return;
+        if (Places.SelectedItem is not WorkspaceChoice choice)
+        {
+            UnlinkButton.IsVisible = false;
+            return;
+        }
         if (choice.All)
         {
             _all = true;
@@ -196,9 +202,22 @@ public partial class WorkspaceGalleryWindow : Window
         await LoadFilesAsync(true);
     }
 
+    private bool CanUnlink => !_all && Places.SelectedItem is WorkspaceChoice { Folder: not null, Active: true } choice &&
+        choice.Folder == Catalog.ActiveFolder;
+
+    private async void OnUnlinkFolder(object? sender, RoutedEventArgs e)
+    {
+        if (!CanUnlink || !Catalog.UnlinkActive()) return;
+
+        _all = true;
+        UpdatePlaces();
+        SettingManager.SaveApplicationConfigAsync();
+        await LoadFilesAsync(true);
+    }
+
     private void OnNewSpace(object? sender, RoutedEventArgs e)
     {
-        _parent = AppPaths.ScreenshotsParentFolder;
+        _parent = FileHelpers.GetAbsolutePath(AppPaths.ScreenshotsParentFolder);
         ParentLabel.Text = "Se creará dentro de " + _parent;
         FolderName.Text = string.Empty;
         FolderError.IsVisible = false;

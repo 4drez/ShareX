@@ -37,6 +37,16 @@ public sealed class WorkspaceCatalog
         ActiveFolder = known ?? path;
     }
 
+    /// <summary>Remove the active link without changing the directory or any of its files.</summary>
+    public bool UnlinkActive()
+    {
+        if (ActiveFolder is not string active) return false;
+
+        Folders = Folders.Where(folder => !Paths.Equals(folder, active)).ToArray();
+        ActiveFolder = null;
+        return true;
+    }
+
     public static string NewFolderPath(string parent, string name)
     {
         name = name.Trim();
@@ -84,5 +94,15 @@ public sealed class WorkspaceCatalog
             .ThenBy(file => file.FullName, Paths).ToArray();
     }
 
-    private static bool IsMedia(string path) => FileHelpers.IsImageFile(path) || FileHelpers.IsVideoFile(path);
+    private static bool IsMedia(string path)
+    {
+        if (!FileHelpers.IsImageFile(path) && !FileHelpers.IsVideoFile(path)) return false;
+
+        // Native recording writes to <name>-recording-<guid> until the file is finalized.
+        const string marker = "-recording-";
+        ReadOnlySpan<char> stem = Path.GetFileNameWithoutExtension(path.AsSpan());
+        int markerIndex = stem.Length - marker.Length - 32;
+        return markerIndex < 0 || !stem[markerIndex..].StartsWith(marker, StringComparison.OrdinalIgnoreCase) ||
+            !Guid.TryParseExact(stem[^32..], "N", out _);
+    }
 }
