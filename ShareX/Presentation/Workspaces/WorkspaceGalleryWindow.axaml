@@ -3,6 +3,7 @@
         xmlns:icons="using:ShareX.Icons"
         xmlns:ui="using:ShareX.AvaloniaUI.Controls"
         xmlns:history="using:ShareX.HistoryLib"
+        xmlns:io="using:System.IO"
         xmlns:local="using:ShareX"
         x:Class="ShareX.WorkspaceGalleryWindow"
         Title="ShareX · Galería" Width="948" Height="610" MinWidth="736" MinHeight="460"
@@ -97,7 +98,7 @@
                 </Grid>
             </Border>
             <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*" Margin="12,14,10,6" RowSpacing="8">
-                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12" Margin="6,0,5,0">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="12" Margin="6,0,5,0">
                     <TextBlock x:Name="GalleryTitle" VerticalAlignment="Center" FontSize="21" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                     <TextBlock x:Name="CountLabel" Grid.Column="1" VerticalAlignment="Center"
                                Foreground="{DynamicResource ShareX.Brush.Text.Secondary}"/>
@@ -108,7 +109,12 @@
                             <TextBlock x:Name="CopyLabel" Text="Copiar archivo" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button Grid.Column="2" x:Name="SettingsButton" Height="34" Padding="10,0"
+                    <Button Grid.Column="2" x:Name="DeleteButton" Height="34" Width="34" Padding="0"
+                            IsVisible="{Binding #CopyButton.IsVisible}" Click="OnDeleteSelection"
+                            AutomationProperties.Name="Eliminar selección" ToolTip.Tip="Enviar selección a la papelera (Supr)">
+                        <ui:IconPresenter Icon="{x:Static icons:AppIcons.Trash}"/>
+                    </Button>
+                    <Button Grid.Column="3" x:Name="SettingsButton" Height="34" Padding="10,0"
                             AutomationProperties.Name="Ajustes">
                         <StackPanel Orientation="Horizontal" Spacing="7">
                             <ui:IconPresenter Icon="{x:Static icons:AppIcons.Settings}" VerticalAlignment="Center"/>
@@ -237,13 +243,29 @@
         <Border Grid.RowSpan="3" x:Name="PromptOverlay" Background="{DynamicResource ShareX.Brush.Overlay.Modal}" IsVisible="False">
             <Border Classes="tool-panel" Width="450" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="20">
                 <StackPanel Spacing="12">
-                    <TextBlock x:Name="PromptTitle" FontSize="18" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="PromptTitle" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
                     <Grid x:Name="NameRow" ColumnDefinitions="*,Auto">
                         <TextBox x:Name="NameBox" KeyDown="OnNameKey" AutomationProperties.Name="Nombre"/>
                         <TextBlock x:Name="ExtensionLabel" Grid.Column="1" VerticalAlignment="Center" Margin="6,0,0,0"/>
                     </Grid>
-                    <ScrollViewer MaxHeight="116" HorizontalScrollBarVisibility="Disabled">
+                    <ScrollViewer x:Name="PromptScroll" MaxHeight="116" HorizontalScrollBarVisibility="Disabled">
                         <TextBlock x:Name="PromptDetails" TextWrapping="Wrap" Foreground="{DynamicResource ShareX.Brush.Text.Secondary}"/>
+                    </ScrollViewer>
+                    <ScrollViewer x:Name="DeleteScroll" MaxHeight="160" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl x:Name="DeleteFiles">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="io:FileInfo">
+                                    <StackPanel Margin="0,3,14,7" Spacing="2" ToolTip.Tip="{Binding FullName}">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding DirectoryName}" FontSize="11" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource ShareX.Brush.Text.Secondary}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </ScrollViewer>
                     <TextBlock x:Name="PromptError" IsVisible="False" TextWrapping="Wrap"/>
                     <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">

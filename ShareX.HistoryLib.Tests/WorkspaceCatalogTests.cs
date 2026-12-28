@@ -8,6 +8,7 @@ using System.IO;
 using System.Linq;
 using Newtonsoft.Json;
 using System.Threading;
+using System.Threading.Tasks;
 using Xunit;
 
 namespace ShareX.HistoryLib.Tests;
@@ -27,6 +28,34 @@ public sealed class WorkspaceCatalogTests : IDisposable
     public void NewSpaceIsOneChildOfTheChosenDirectory(string name)
     {
         Assert.Throws<ArgumentException>(() => WorkspaceCatalog.NewFolderPath(_root.FullName, name));
+    }
+
+    [Fact]
+    public async Task RecycleOnlySubmitsConfirmedMediaOnceAndKeepsGoingAfterFailures()
+    {
+        string photo = Write(_root.FullName, "foto.PNG");
+        string movie = Write(_root.FullName, "vídeo.mp4");
+        string missing = Path.Combine(_root.FullName, "missing.png");
+        string locked = Write(_root.FullName, "locked.jpg");
+        string denied = Write(_root.FullName, "denied.webm");
+        string notes = Write(_root.FullName, "notes.txt");
+        string partial = Write(_root.FullName, $"clip-recording-{Guid.NewGuid():N}.mp4");
+        List<string> submitted = [];
+        ApartmentState? apartment = null;
+        var failed = await WorkspaceCatalog.RecycleMediaAsync(
+            [missing, photo, locked, denied, notes, partial, movie, photo], path =>
+            {
+                apartment ??= Thread.CurrentThread.GetApartmentState();
+                submitted.Add(path);
+                if (path == denied) throw new UnauthorizedAccessException();
+                return path != locked;
+            });
+
+        if (OperatingSystem.IsWindows()) Assert.Equal(ApartmentState.STA, apartment);
+        Assert.Equal(new[] { photo, locked, denied, movie }, submitted);
+        Assert.Equal(new[] { missing, locked, denied, notes, partial }, failed);
+        // A simulated refusal must never cause a fallback to permanent deletion.
+        Assert.All(new[] { photo, movie, locked, denied, notes, partial }, path => Assert.True(File.Exists(path)));
     }
 
     [Fact]

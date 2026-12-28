@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace ShareX.HistoryLib;
 
@@ -76,6 +77,35 @@ public sealed class WorkspaceCatalog
         // Never overwrite a file that arrived between opening the dialog and saving.
         if (path != destination) File.Move(path, destination, overwrite: false);
         return destination;
+    }
+
+    /// <summary>Recycle only the confirmed media, returning paths the shell could not recycle.</summary>
+    public static Task<string[]> RecycleMediaAsync(IEnumerable<string> paths, Func<string, bool> recycleFile)
+    {
+        string[] files = paths.Distinct(Paths).ToArray();
+        TaskCompletionSource<string[]> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        // The Windows shell needs an STA. Use one worker for the whole selection to keep the gallery responsive.
+        ThreadWorker worker = new();
+        worker.DoWork += () =>
+        {
+            List<string> failed = [];
+            foreach (string path in files)
+            {
+                try
+                {
+                    if (Path.IsPathFullyQualified(path) && IsMedia(path) && File.Exists(path) && recycleFile(path))
+                        continue;
+                }
+                catch (Exception ex)
+                {
+                    DebugHelper.WriteException(ex);
+                }
+                failed.Add(path);
+            }
+            completion.SetResult(failed.ToArray());
+        };
+        worker.Start(ApartmentState.STA);
+        return completion.Task;
     }
 
     /// <summary>Transfer local media into one fixed destination without starting upload or capture tasks.</summary>

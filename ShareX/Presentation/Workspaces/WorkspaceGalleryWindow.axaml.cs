@@ -48,7 +48,7 @@ public partial class WorkspaceGalleryWindow : Window
     private bool? _dragHasMedia;
     private enum PromptKind { NewSpace, Rename, Delete }
     private PromptKind _promptKind;
-    private string _promptPath = string.Empty;
+    private string[] _promptPaths = [];
     private string? _defaultFolder;
 
     private static WorkspaceCatalog Catalog => ApplicationState.Settings.CaptureWorkspaces;
@@ -124,6 +124,9 @@ public partial class WorkspaceGalleryWindow : Window
         _loader.RenderScaling = RenderScaling;
         _columns = Math.Max(1, _columns);
         LinkButton.IsEnabled = StorageProvider.CanPickFolder;
+        var recycle = PlatformServices.Current.Shell.RecycleFileSupport;
+        DeleteButton.IsEnabled = recycle.IsSupported;
+        if (!recycle.IsSupported) ToolTip.SetTip(DeleteButton, recycle.Reason);
         SetAvailability(CaptureButton, HotkeyType.RectangleRegion);
         SetAvailability(RecordButton, HotkeyType.ScreenRecorder);
         UpdatePlaces();
@@ -278,26 +281,42 @@ public partial class WorkspaceGalleryWindow : Window
     private void OnNewSpace(object? sender, RoutedEventArgs e) =>
         ShowPrompt(PromptKind.NewSpace, FileHelpers.GetAbsolutePath(AppPaths.ScreenshotsParentFolder));
 
-    private void ShowPrompt(PromptKind kind, string path)
+    private void OnDeleteSelection(object? sender, RoutedEventArgs e) => PromptDeleteSelection();
+
+    private void PromptDeleteSelection()
     {
+        if (_selectionCount == 0 || !DeleteButton.IsEnabled || _dragPaths != null || PromptOverlay.IsVisible) return;
+        ShowPrompt(PromptKind.Delete, SelectedPaths());
+    }
+
+    private void ShowPrompt(PromptKind kind, params string[] paths)
+    {
+        if (paths.Length == 0) return;
         _promptKind = kind;
-        _promptPath = path;
+        _promptPaths = paths;
+        string path = paths[0];
         bool rename = kind == PromptKind.Rename;
+        bool delete = kind == PromptKind.Delete;
         (PromptTitle.Text, PromptDetails.Text, ConfirmButton.Content) = kind switch
         {
             PromptKind.Rename => ("Cambiar nombre", "Carpeta · " + Path.GetDirectoryName(path), "Guardar"),
-            PromptKind.Delete => ("¿Enviar a la papelera?", path, "Enviar a la papelera"),
+            PromptKind.Delete => (paths.Length == 1 ? "¿Enviar a la papelera?" : $"¿Enviar {paths.Length} archivos a la papelera?",
+                string.Empty, "Enviar a la papelera"),
             _ => ("Nuevo espacio de trabajo", "Se creará dentro de " + path, "Crear y seleccionar")
         };
+        PromptScroll.IsVisible = !delete;
+        DeleteScroll.IsVisible = delete;
+        DeleteFiles.ItemsSource = delete ? paths.Select(p => new FileInfo(p)).ToArray() : null;
+        DeleteScroll.Offset = default;
         NameBox.PlaceholderText = rename ? "Nombre del archivo" : "Nombre de la carpeta";
         NameBox.MaxLength = rename ? 255 : 120;
         NameBox.Text = rename ? Path.GetFileNameWithoutExtension(path) : string.Empty;
         ExtensionLabel.Text = rename ? Path.GetExtension(path) : string.Empty;
         ExtensionLabel.IsVisible = rename;
-        NameRow.IsVisible = kind != PromptKind.Delete;
+        NameRow.IsVisible = !delete;
         PromptError.IsVisible = false;
         PromptOverlay.IsVisible = true;
-        if (kind == PromptKind.Delete) CancelButton.Focus();
+        if (delete) CancelButton.Focus();
         else
         {
             NameBox.Focus();
@@ -305,7 +324,10 @@ public partial class WorkspaceGalleryWindow : Window
         }
     }
 
-    private void OnCancelPrompt(object? sender, RoutedEventArgs e) => PromptOverlay.IsVisible = false;
+    private void OnCancelPrompt(object? sender, RoutedEventArgs e)
+    {
+        if (CancelButton.IsEnabled) PromptOverlay.IsVisible = false;
+    }
 
     private void OnNameKey(object? sender, KeyEventArgs e)
     {
@@ -320,7 +342,15 @@ public partial class WorkspaceGalleryWindow : Window
         ConfirmButton.IsEnabled = false;
         try
         {
-            string path = _promptPath;
+            if (_promptKind == PromptKind.Delete)
+            {
+                CancelButton.IsEnabled = false;
+                ConfirmButton.Content = "Enviando a la papelera…";
+                await RecycleSelectionAsync(_promptPaths);
+                return;
+            }
+
+            string path = _promptPaths[0];
             string name = NameBox.Text ?? string.Empty;
             if (_promptKind == PromptKind.NewSpace)
             {
@@ -340,40 +370,28 @@ public partial class WorkspaceGalleryWindow : Window
                 ShowPromptError("El archivo ya no está disponible.");
                 return;
             }
-            if (_promptKind == PromptKind.Delete)
+            string renamed = WorkspaceCatalog.RenameMediaFile(path, name);
+            var selected = _entries.FirstOrDefault(x => x.IsSelected && x.Item.FilePath == path);
+            if (selected != null) selected.Item.FilePath = renamed;
+            if (renamed != path)
             {
-                if (!PlatformServices.Current.Shell.RecycleFile(path))
+                try
                 {
-                    ShowPromptError("No se pudo enviar el archivo a la papelera. Comprueba que esté en una unidad local y no esté en uso.");
-                    return;
+                    ApplicationState.HistoryManager?.RenameFileReferences(path, renamed);
                 }
-                SelectMedia(null);
-            }
-            else
-            {
-                string renamed = WorkspaceCatalog.RenameMediaFile(path, name);
-                var selected = _entries.FirstOrDefault(x => x.IsSelected && x.Item.FilePath == path);
-                if (selected != null) selected.Item.FilePath = renamed;
-                if (renamed != path)
+                catch (Exception ex)
                 {
-                    try
-                    {
-                        ApplicationState.HistoryManager?.RenameFileReferences(path, renamed);
-                    }
-                    catch (Exception ex)
-                    {
-                        DebugHelper.WriteException(ex);
-                        PromptOverlay.IsVisible = false;
-                        await LoadFilesAsync();
-                        ShowNotice("Se cambió el nombre del archivo, pero no se pudo actualizar el historial.");
-                        return;
-                    }
+                    DebugHelper.WriteException(ex);
+                    PromptOverlay.IsVisible = false;
+                    await LoadFilesAsync();
+                    ShowNotice("Se cambió el nombre del archivo, pero no se pudo actualizar el historial.");
+                    return;
                 }
             }
             PromptOverlay.IsVisible = false;
             await LoadFilesAsync();
         }
-        catch (ArgumentException)
+        catch (ArgumentException) when (_promptKind != PromptKind.Delete)
         {
             ShowPromptError("Escribe un nombre válido, sin rutas ni barras.");
         }
@@ -384,8 +402,28 @@ public partial class WorkspaceGalleryWindow : Window
         }
         finally
         {
+            if (_promptKind == PromptKind.Delete) ConfirmButton.Content = "Enviar a la papelera";
+            CancelButton.IsEnabled = true;
             ConfirmButton.IsEnabled = true;
         }
+    }
+
+    private async Task RecycleSelectionAsync(string[] paths)
+    {
+        // Use the paths shown in the confirmation, even if a gallery refresh changed the selection.
+        string[] failed = await WorkspaceCatalog.RecycleMediaAsync(paths, PlatformServices.Current.Shell.RecycleFile);
+        if (_closed) return;
+        await LoadFilesAsync();
+        if (_closed) return;
+        PromptOverlay.IsVisible = false;
+        int count = paths.Length - failed.Length;
+        string message = count == 1 ? "1 archivo enviado a la papelera." : $"{count} archivos enviados a la papelera.";
+        if (failed.Length > 0)
+        {
+            message = $"{count} de {paths.Length} enviados a la papelera. No se pudo enviar «{Path.GetFileName(failed[0])}». " +
+                "Comprueba que esté disponible en una unidad local y no esté en uso.";
+        }
+        ShowNotice(message);
     }
 
     private void ShowPromptError(string message)
@@ -475,6 +513,7 @@ public partial class WorkspaceGalleryWindow : Window
     {
         if (_closed || _importing || paths.Length == 0) return;
         _importing = true;
+        DeleteButton.IsEnabled = false;
         bool move = mode == WorkspaceTransfer.Move;
         var history = move ? ApplicationState.HistoryManager : null;
         ShowNotice(move ? $"Moviendo a «{target.Name}»…" : $"Copiando en «{target.Name}»…");
@@ -504,6 +543,7 @@ public partial class WorkspaceGalleryWindow : Window
         finally
         {
             _importing = false;
+            DeleteButton.IsEnabled = PlatformServices.Current.Shell.RecycleFileSupport.IsSupported;
         }
     }
 
@@ -665,14 +705,13 @@ public partial class WorkspaceGalleryWindow : Window
     {
         if (PromptOverlay.IsVisible || e.KeyModifiers != KeyModifiers.None ||
             e.Source is not Button { DataContext: ImageHistoryEntry entry }) return;
-        if (e.Key is Key.Enter or Key.F2 or Key.Delete)
+        if (e.Key is Key.Enter or Key.F2)
         {
             e.Handled = true;
             if (_selectionCount > 1 && entry.IsSelected) return;
             SelectMedia(entry);
             if (e.Key == Key.Enter) OpenMedia(entry);
-            else if (e.Key == Key.F2) ShowPrompt(PromptKind.Rename, entry.Item.FilePath);
-            else if (PlatformServices.Current.Shell.RecycleFileSupport.IsSupported) ShowPrompt(PromptKind.Delete, entry.Item.FilePath);
+            else ShowPrompt(PromptKind.Rename, entry.Item.FilePath);
         }
     }
 
@@ -684,22 +723,22 @@ public partial class WorkspaceGalleryWindow : Window
         ContextMenu menu = new();
         menu.Items.Add(MenuAction(CopyCaption, AppIcons.ClipboardCopy, CopySelection));
         AddTransferMenus(menu);
-        if (_selectionCount > 1)
+        if (_selectionCount == 1)
         {
-            menu.Open(tile);
-            return;
+            if (!entry.IsVideo)
+                menu.Items.Add(MenuAction("Copiar imagen", AppIcons.ClipboardImage, () => CopyMedia([entry.Item.FilePath], asImage: true)));
+            menu.Items.Add(new Separator());
+            menu.Items.Add(MenuAction("Abrir", AppIcons.ExternalLink, () => OpenMedia(entry)));
+            string path = entry.Item.FilePath;
+            menu.Items.Add(MenuAction("Mostrar en carpeta", AppIcons.FolderOpen, () => FileHelpers.OpenFolderWithFile(path)));
+            menu.Items.Add(new Separator());
+            menu.Items.Add(MenuAction("Cambiar nombre", AppIcons.FileEdit, () => ShowPrompt(PromptKind.Rename, path)));
         }
-        if (!entry.IsVideo)
-            menu.Items.Add(MenuAction("Copiar imagen", AppIcons.ClipboardImage, () => CopyMedia([entry.Item.FilePath], asImage: true)));
-        menu.Items.Add(new Separator());
-        menu.Items.Add(MenuAction("Abrir", AppIcons.ExternalLink, () => OpenMedia(entry)));
-        string path = entry.Item.FilePath;
-        menu.Items.Add(MenuAction("Mostrar en carpeta", AppIcons.FolderOpen, () => FileHelpers.OpenFolderWithFile(path)));
-        menu.Items.Add(new Separator());
-        menu.Items.Add(MenuAction("Cambiar nombre", AppIcons.FileEdit, () => ShowPrompt(PromptKind.Rename, path)));
+        else menu.Items.Add(new Separator());
         var support = PlatformServices.Current.Shell.RecycleFileSupport;
-        MenuItem delete = MenuAction("Eliminar", AppIcons.Trash, () => ShowPrompt(PromptKind.Delete, path));
-        delete.IsEnabled = support.IsSupported;
+        string label = _selectionCount == 1 ? "Eliminar" : $"Eliminar ({_selectionCount})";
+        MenuItem delete = MenuAction(label, AppIcons.Trash, PromptDeleteSelection);
+        delete.IsEnabled = DeleteButton.IsEnabled;
         if (!support.IsSupported) ToolTip.SetTip(delete, support.Reason);
         menu.Items.Add(delete);
         menu.Open(tile);
@@ -765,8 +804,14 @@ public partial class WorkspaceGalleryWindow : Window
         {
             e.Handled = true;
             if (_dragPaths != null) CancelMediaDrag();
-            else if (PromptOverlay.IsVisible) PromptOverlay.IsVisible = false;
+            else if (PromptOverlay.IsVisible) OnCancelPrompt(sender, e);
             else Close();
+        }
+        else if (e.Key == Key.Delete && e.KeyModifiers == KeyModifiers.None &&
+            !SearchBox.IsKeyboardFocusWithin && !PromptOverlay.IsVisible && _selectionCount > 0)
+        {
+            e.Handled = true;
+            PromptDeleteSelection();
         }
         else if (e.Key == Key.F5 && !PromptOverlay.IsVisible)
         {
