@@ -4,6 +4,7 @@
 
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
@@ -34,7 +35,9 @@ public partial class WorkspaceGalleryWindow : Window
     private readonly Dictionary<Control, ImageHistoryEntry> _visibleTiles = [];
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromMilliseconds(350) };
     private readonly DispatcherTimer _filter = new() { Interval = TimeSpan.FromMilliseconds(160) };
+    private readonly DispatcherTimer _copyFeedback = new() { Interval = TimeSpan.FromSeconds(1.6) };
     private readonly List<ImageHistoryEntry> _entries = [];
+    private ImageHistoryEntry? _selected;
     private CancellationTokenSource? _scan;
     private FileInfo[] _files = [];
     private int _columns;
@@ -42,6 +45,7 @@ public partial class WorkspaceGalleryWindow : Window
     private bool _closed;
     private bool _updatingPlaces;
     private string _parent = string.Empty;
+    private string? _defaultFolder;
 
     private static WorkspaceCatalog Catalog => ApplicationState.Settings.CaptureWorkspaces;
     private static string DestinationPath => Catalog.ActiveFolder ?? TaskHelpers.GetScreenshotsFolder();
@@ -70,10 +74,13 @@ public partial class WorkspaceGalleryWindow : Window
     {
         InitializeComponent();
         RequestedThemeVariant = ThemeManager.GetCurrentTheme();
+        SettingsButton.Flyout = CreateSettingsMenu();
         Opened += OnOpened;
         Closed += OnClosed;
         KeyDown += OnKeyDownGallery;
+        MediaRows.AddHandler(KeyDownEvent, OnMediaKeyDown, RoutingStrategies.Tunnel);
         Places.SelectionChanged += OnPlaceSelected;
+        _copyFeedback.Tick += (_, _) => ResetCopyLabel();
         _refresh.Tick += async (_, _) => await LoadFilesAsync();
         _filter.Tick += (_, _) => RenderFiles();
         SearchBox.TextChanged += (_, _) =>
@@ -114,6 +121,7 @@ public partial class WorkspaceGalleryWindow : Window
         SetAvailability(CaptureButton, HotkeyType.RectangleRegion);
         SetAvailability(RecordButton, HotkeyType.ScreenRecorder);
         UpdatePlaces();
+        Activated += OnGalleryActivated;
         TaskManager.TaskChanged += OnTaskChanged;
         Activate();
         await LoadFilesAsync();
@@ -123,7 +131,50 @@ public partial class WorkspaceGalleryWindow : Window
     {
         var support = TaskFeatureSupport.Get(job);
         button.IsEnabled = support.IsSupported;
-        if (!support.IsSupported) ToolTip.SetTip(button, support.Reason);
+        ToolTip.SetTip(button, support.IsSupported ? null : support.Reason);
+    }
+
+    private static MenuItem MenuAction(string title, string icon, Action action)
+    {
+        MenuItem item = new() { Header = title, Icon = MainWindow.CreateAccentMenuIcon(icon, 16) };
+        item.Click += (_, _) => action();
+        return item;
+    }
+
+    private static MenuFlyout CreateSettingsMenu()
+    {
+        MenuFlyout menu = new() { Placement = PlacementMode.BottomEdgeAlignedRight };
+        MenuItem Add(string title, string icon, Action open)
+        {
+            MenuItem item = MenuAction(title, icon, open);
+            menu.Items.Add(item);
+            return item;
+        }
+
+        Add("Ajustes de la aplicación", AppIcons.Settings, () => MainWindowIntegration.ExecuteCommand(MainFormCommand.ApplicationSettings));
+        Add("Atajos de teclado", AppIcons.Keyboard, () => MainWindowIntegration.ExecuteCommand(MainFormCommand.HotkeySettings))
+            .IsEnabled = ApplicationState.HotkeyManager != null;
+        menu.Items.Add(new Separator());
+        Add("Captura de pantalla", AppIcons.Camera, () => TaskSettingsIntegration.ShowDefault("capture"));
+        Add("Grabación de pantalla", AppIcons.ScreenRecording, () => TaskSettingsIntegration.ShowDefault("capture-screen-recorder"));
+        Add("Nombres de archivo", AppIcons.FileEdit, () => TaskSettingsIntegration.ShowDefault("upload-file-naming"));
+        Add("Ajustes de tareas", AppIcons.Sliders, () => MainWindowIntegration.ExecuteCommand(MainFormCommand.TaskSettings));
+        if (!SystemOptions.DisableUpload)
+            Add("Destinos de subida", AppIcons.DestinationSettings, () => MainWindowIntegration.ExecuteCommand(MainFormCommand.DestinationSettings));
+        menu.Items.Add(new Separator());
+        Add("Ventana principal de ShareX", AppIcons.Window, MainWindowIntegration.Activate);
+        return menu;
+    }
+
+    private void OnGalleryActivated(object? sender, EventArgs e)
+    {
+        RequestedThemeVariant = ThemeManager.GetCurrentTheme();
+        SetAvailability(RecordButton, HotkeyType.ScreenRecorder);
+        if (_defaultFolder != TaskHelpers.GetScreenshotsFolder())
+        {
+            UpdatePlaces();
+            if (_all || Catalog.ActiveFolder == null) ScheduleRefresh();
+        }
     }
 
     private void OnClosed(object? sender, EventArgs e)
@@ -141,7 +192,8 @@ public partial class WorkspaceGalleryWindow : Window
     private void UpdatePlaces()
     {
         string? active = Catalog.ActiveFolder;
-        string path = DestinationPath;
+        _defaultFolder = TaskHelpers.GetScreenshotsFolder();
+        string path = active ?? _defaultFolder;
         List<WorkspaceChoice> places =
         [
             new("Todas", null, "Ver todos los archivos sin cambiar el destino", false, true),
@@ -366,6 +418,7 @@ public partial class WorkspaceGalleryWindow : Window
     {
         _filter.Stop();
         if (_closed) return;
+        string? selectedPath = _selected?.Item.FilePath;
         ClearRows();
         string query = SearchBox.Text?.Trim() ?? string.Empty;
         int kind = MediaType.SelectedIndex;
@@ -376,6 +429,7 @@ public partial class WorkspaceGalleryWindow : Window
             if (kind == 2 && !FileHelpers.IsVideoFile(file.Name)) continue;
             HistoryItem item = new() { FilePath = file.FullName, FileName = file.Name };
             _entries.Add(new ImageHistoryEntry(item, 198, 112, ImageHistoryThumbnailHeaderPosition.Bottom));
+            if (file.FullName == selectedPath) SelectMedia(_entries[^1]);
         }
         CountLabel.Text = _entries.Count == 1 ? "1 archivo" : $"{_entries.Count:N0} archivos";
         EmptyLabel.Text = _files.Length == 0 ? "Las capturas y grabaciones aparecerán aquí." : "Ningún archivo coincide con el filtro.";
@@ -398,6 +452,7 @@ public partial class WorkspaceGalleryWindow : Window
 
     private void ClearRows()
     {
+        SelectMedia(null);
         MediaRows.ItemsSource = null;
         foreach (var entry in _visibleTiles.Values) entry.Unrealize();
         _visibleTiles.Clear();
@@ -427,9 +482,85 @@ public partial class WorkspaceGalleryWindow : Window
         if (tile != null && _visibleTiles.Remove(tile, out var entry)) entry.Unrealize();
     }
 
-    private void OnOpenMedia(object? sender, RoutedEventArgs e)
+    private void SelectMedia(ImageHistoryEntry? entry)
     {
-        if (sender is not Control { DataContext: ImageHistoryEntry entry }) return;
+        if (_selected == entry) return;
+        if (_selected != null) _selected.IsSelected = false;
+        _selected = entry;
+        if (entry != null) entry.IsSelected = true;
+        CountLabel.IsVisible = entry == null;
+        CopyButton.IsVisible = entry != null;
+        ResetCopyLabel();
+    }
+
+    private void OnSelectMedia(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: ImageHistoryEntry entry }) SelectMedia(entry);
+    }
+
+    private void OnOpenMedia(object? sender, TappedEventArgs e)
+    {
+        if (sender is Control { DataContext: ImageHistoryEntry entry }) OpenMedia(entry);
+    }
+
+    private void OnMediaKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (CreateOverlay.IsVisible || e.Key != Key.Enter || e.KeyModifiers != KeyModifiers.None) return;
+        if (e.Source is Button { DataContext: ImageHistoryEntry entry })
+        {
+            e.Handled = true;
+            SelectMedia(entry);
+            OpenMedia(entry);
+        }
+    }
+
+    private void OnMediaContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (sender is not Button { DataContext: ImageHistoryEntry entry } tile) return;
+        e.Handled = true;
+        SelectMedia(entry);
+        ContextMenu menu = new();
+        menu.Items.Add(MenuAction("Copiar archivo", AppIcons.ClipboardCopy, () => CopyMedia(entry)));
+        if (!entry.IsVideo)
+            menu.Items.Add(MenuAction("Copiar imagen", AppIcons.ClipboardImage, () => CopyMedia(entry, asImage: true)));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(MenuAction("Abrir", AppIcons.ExternalLink, () => OpenMedia(entry)));
+        menu.Open(tile);
+    }
+
+    private void OnCopyFile(object? sender, RoutedEventArgs e)
+    {
+        if (_selected != null) CopyMedia(_selected);
+    }
+
+    private void ResetCopyLabel()
+    {
+        _copyFeedback.Stop();
+        CopyLabel.Text = "Copiar archivo";
+    }
+
+    private void CopyMedia(ImageHistoryEntry entry, bool asImage = false)
+    {
+        string path = entry.Item.FilePath;
+        ResetCopyLabel();
+        if (!File.Exists(path))
+        {
+            ShowNotice("El archivo ya no está disponible. Pulsa F5 para actualizar la galería.");
+            return;
+        }
+        bool copied = asImage ? ClipboardHelpers.CopyImageFromFile(path) : ClipboardHelpers.CopyFile(path);
+        if (!copied)
+        {
+            ShowNotice("No se pudo copiar al portapapeles. Vuelve a intentarlo.");
+            return;
+        }
+        ShowNotice(null);
+        CopyLabel.Text = asImage ? "Imagen copiada" : "Copiado";
+        _copyFeedback.Start();
+    }
+
+    private void OpenMedia(ImageHistoryEntry entry)
+    {
         string path = entry.Item.FilePath;
         if (!File.Exists(path))
         {
@@ -464,6 +595,12 @@ public partial class WorkspaceGalleryWindow : Window
         {
             e.Handled = true;
             await LoadFilesAsync();
+        }
+        else if (e.Key == Key.C && e.KeyModifiers == (Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control)
+            && _selected != null && !CreateOverlay.IsVisible && !SearchBox.IsKeyboardFocusWithin)
+        {
+            e.Handled = true;
+            CopyMedia(_selected);
         }
     }
 }

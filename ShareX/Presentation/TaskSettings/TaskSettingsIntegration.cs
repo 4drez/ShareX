@@ -32,15 +32,31 @@ namespace ShareX;
 
 public static class TaskSettingsIntegration
 {
-    private static TaskSettingsWindow? _window;
+    private static TaskSettingsWindow? _defaultWindow;
+    private static TaskSettingsWindow? _hotkeyWindow;
 
-    public static void Show(TaskSettings settings, bool isDefault, Action? closed = null)
+    internal static void ShowDefault(string? pageId = null) =>
+        Show(ApplicationState.DefaultTaskSettings, true, () =>
+        {
+            if (!ApplicationLifecycle.IsClosing)
+            {
+                MainWindowIntegration.RefreshMenus();
+                SettingManager.SaveApplicationConfigAsync();
+            }
+        }, pageId);
+
+    public static void Show(TaskSettings settings, bool isDefault, Action? closed = null, string? pageId = null)
     {
         Dispatcher.UIThread.Post(() =>
         {
-            if (_window != null)
+            // Gallery shortcuts must never edit an open hotkey's private settings.
+            TaskSettingsWindow? window = isDefault ? _defaultWindow : _hotkeyWindow;
+            if (window != null)
             {
-                _window.Activate();
+                if (pageId != null) window.NavigateToPage(pageId);
+                if (window.WindowState == Avalonia.Controls.WindowState.Minimized)
+                    window.WindowState = Avalonia.Controls.WindowState.Normal;
+                window.Activate();
                 return;
             }
 
@@ -49,13 +65,17 @@ public static class TaskSettingsIntegration
                 settings.SetDefaultSettings();
             }
 
-            _window = new TaskSettingsWindow(settings, isDefault);
-            _window.Closed += (_, _) =>
+            window = new TaskSettingsWindow(settings, isDefault);
+            if (pageId != null) window.NavigateToPage(pageId);
+            if (isDefault) _defaultWindow = window;
+            else _hotkeyWindow = window;
+            window.Closed += (_, _) =>
             {
-                _window = null;
+                if (isDefault) _defaultWindow = null;
+                else _hotkeyWindow = null;
                 closed?.Invoke();
             };
-            _window.Show();
+            window.Show();
         });
     }
 }

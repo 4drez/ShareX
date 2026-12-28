@@ -39,6 +39,12 @@
             <Setter Property="BorderBrush" Value="{DynamicResource ShareX.Brush.Accent.Border}"/>
             <Setter Property="Background" Value="{DynamicResource ShareX.Brush.Control.Background.Hover}"/>
         </Style>
+        <Style Selector="Button.tile.selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="BorderBrush" Value="{DynamicResource ShareX.Brush.Accent.Border}"/>
+            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="Padding" Value="4"/>
+            <Setter Property="Background" Value="{DynamicResource ShareX.Brush.Control.Background.Hover}"/>
+        </Style>
     </Window.Styles>
 
     <Grid RowDefinitions="*,Auto,Auto" Background="{DynamicResource ShareX.Brush.Background.Main}">
@@ -83,10 +89,25 @@
                 </Grid>
             </Border>
             <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*" Margin="12,14,10,6" RowSpacing="8">
-                <Grid ColumnDefinitions="*,Auto" Margin="6,0,6,0">
-                    <TextBlock x:Name="GalleryTitle" FontSize="21" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock x:Name="CountLabel" Grid.Column="1" VerticalAlignment="Center" Margin="10,0,0,0"
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12" Margin="6,0,5,0">
+                    <TextBlock x:Name="GalleryTitle" VerticalAlignment="Center" FontSize="21" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="CountLabel" Grid.Column="1" VerticalAlignment="Center"
                                Foreground="{DynamicResource ShareX.Brush.Text.Secondary}"/>
+                    <Button Grid.Column="1" x:Name="CopyButton" Height="34" Padding="10,0" IsVisible="False"
+                            Click="OnCopyFile" ToolTip.Tip="Copiar archivo (Ctrl+C)" AutomationProperties.Name="Copiar archivo">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <ui:IconPresenter Icon="{x:Static icons:AppIcons.ClipboardCopy}" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="CopyLabel" Text="Copiar archivo" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Grid.Column="2" x:Name="SettingsButton" Height="34" Padding="10,0"
+                            AutomationProperties.Name="Ajustes">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <ui:IconPresenter Icon="{x:Static icons:AppIcons.Settings}" VerticalAlignment="Center"/>
+                            <TextBlock Text="Ajustes" VerticalAlignment="Center"/>
+                            <ui:IconPresenter Icon="{x:Static icons:AppIcons.ChevronDown}" FontSize="12" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                 </Grid>
                 <Grid Grid.Row="1" ColumnDefinitions="*,136,Auto" ColumnSpacing="8" Margin="5,0,5,0">
                     <TextBox x:Name="SearchBox" PlaceholderText="Buscar por nombre de archivo"/>
@@ -113,7 +134,9 @@
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="history:ImageHistoryEntry">
-                                            <Button Classes="tile" Click="OnOpenMedia" ToolTip.Tip="{Binding Item.FilePath}"
+                                            <Button Classes="tile" Classes.selected="{Binding IsSelected}" Click="OnSelectMedia"
+                                                    DoubleTapped="OnOpenMedia" ContextRequested="OnMediaContextRequested"
+                                                    ToolTip.Tip="{Binding Item.FilePath}"
                                                     AttachedToVisualTree="OnTileAttached" DetachedFromVisualTree="OnTileDetached"
                                                     DataContextChanged="OnTileChanged" AutomationProperties.Name="{Binding FileName}">
                                                 <StackPanel Width="{Binding ThumbnailWidth}" Spacing="6">
@@ -123,6 +146,13 @@
                                                             <Image Source="{Binding Thumbnail}" Stretch="Uniform"/>
                                                             <ui:IconPresenter IsVisible="{Binding ShowPlaceholder}" Icon="{Binding PlaceholderIcon}"
                                                                               HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="30"/>
+                                                            <Border IsVisible="{Binding IsSelected}" Background="{DynamicResource ShareX.Brush.Accent}"
+                                                                    HorizontalAlignment="Right" VerticalAlignment="Top" CornerRadius="12"
+                                                                    Width="24" Height="24" Margin="6">
+                                                                <ui:IconPresenter Icon="{x:Static icons:AppIcons.Check}" FontSize="16"
+                                                                                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                                  Foreground="{DynamicResource ShareX.Brush.Accent.Foreground}"/>
+                                                            </Border>
                                                             <Border IsVisible="{Binding IsVideo}" Background="#C0202530" CornerRadius="5"
                                                                     Padding="7,4" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="6">
                                                                 <StackPanel Orientation="Horizontal" Spacing="5">

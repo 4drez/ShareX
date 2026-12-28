@@ -4,12 +4,14 @@ Un clic izquierdo en el icono de ShareX abre la galería junto a la bandeja del 
 
 ## Uso
 
+- **Ajustes**, arriba a la derecha, abre la configuración de la aplicación, los atajos de teclado, las tareas y los destinos de subida disponibles. **Captura de pantalla**, **Grabación de pantalla** y **Nombres de archivo** llevan a sus secciones de los ajustes predeterminados. Estos ajustes son comunes a los espacios. Para acceder a las demás herramientas, elige **Ventana principal de ShareX**.
 - **Nuevo espacio** crea una subcarpeta dentro de la carpeta principal de capturas de ShareX y la selecciona. **Vincular carpeta** permite elegir una carpeta existente. Al seleccionar un espacio se guarda su ruta absoluta. El indicador circular y la línea **Guardar en** identifican el destino.
 - **Desvincular** quita el espacio seleccionado de la lista y vuelve al destino predeterminado. Conserva la carpeta, los archivos y las entradas que ya existían en el historial.
 - **Todas** muestra los archivos de imagen y vídeo que siguen disponibles en el historial, junto con los de las carpetas vinculadas y la carpeta predeterminada actual. Lee solo el primer nivel, sin importar archivos en la base de datos. Incluye los archivos multimedia que ya había en las carpetas. El orden es de modificación más reciente a más antigua.
 - **Todas** mantiene el destino activo. **Predeterminado** restaura las reglas normales de ShareX, incluidas las subcarpetas por fecha y las rutas personalizadas por atajo.
 - Cada captura, cada disparo automático y cada grabación conserva el espacio que estaba seleccionado al iniciarse. En los espacios personalizados se guarda el archivo directamente. Se desactivan «Guardar como» y «Eliminar archivo» para esa operación. Las demás acciones configuradas, incluidas las de subida, se conservan. Cancelar la captura sigue siendo posible.
-- Abre una miniatura para ver la imagen o reproducir el vídeo con la aplicación predeterminada. El sistema genera las miniaturas de vídeo cuando dispone del códec necesario. Usa **F5** para detectar cambios externos y **Esc** para cerrar.
+- Haz clic en una miniatura para seleccionarla. **Copiar archivo** o **Ctrl+C** copia el PNG, el MP4 u otro archivo seleccionado para pegarlo con **Ctrl+V**. El menú del botón derecho también permite **Copiar imagen** para pegar la captura directamente en un documento. Haz doble clic o pulsa **Intro** para abrir el archivo.
+- El sistema genera las miniaturas de vídeo cuando dispone del códec necesario. Usa **F5** para detectar cambios externos y **Esc** para cerrar.
 - Para restablecer la acción previa del clic, desmarca **Abrir la galería de espacios de trabajo con un clic** en los ajustes de la aplicación, en la sección de acciones de la bandeja. Si también quieres recuperar las rutas habituales, selecciona **Predeterminado** antes de desmarcarla.
 
 ## Compilación local en Windows x64
@@ -36,3 +38,5 @@ Cierra las otras instancias de ShareX y abre el ejecutable con doble clic. El ar
 2. Inicia una grabación en A. Elige B antes de terminar. El vídeo debe quedar en A y la captura siguiente en B. Repite con GIF.
 3. En **Todas**, comprueba que las imágenes y los vídeos aparecen una sola vez. Filtra por tipo y nombre y vuelve a capturar. El destino debe seguir siendo B.
 4. Reinicia con el mismo perfil y comprueba la marca en B. Restablece **Predeterminado** y verifica que vuelve a aplicarse el patrón anterior de ShareX.
+5. En **Ajustes**, abre **Captura de pantalla**. Sin cerrar esa ventana, vuelve a la galería y elige **Grabación de pantalla**. Comprueba que la misma ventana muestra la sección de grabación. Prueba **Nombres de archivo** con una búsqueda previa en los ajustes. Comprueba que la galería conserva el espacio activo y los filtros.
+6. Selecciona una captura y copia el archivo con **Ctrl+C**. Pégalo en una carpeta vacía. Repite con un vídeo desde el menú contextual. Comprueba que solo el doble clic o **Intro** abre el archivo y que al cambiar de espacio se limpia la selección.

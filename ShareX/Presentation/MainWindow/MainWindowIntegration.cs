@@ -173,14 +173,7 @@ public static class MainWindowIntegration
                 ApplicationSettingsIntegration.Show();
                 break;
             case MainFormCommand.TaskSettings:
-                TaskSettingsIntegration.Show(ApplicationState.DefaultTaskSettings, true, () =>
-                {
-                    if (!ApplicationLifecycle.IsClosing)
-                    {
-                        RefreshMenus();
-                        SettingManager.SaveApplicationConfigAsync();
-                    }
-                });
+                TaskSettingsIntegration.ShowDefault();
                 break;
             case MainFormCommand.HotkeySettings:
                 OpenHotkeySettings();

@@ -94,7 +94,11 @@ public partial class TaskSettingsWindow : Window
         };
     }
 
-    internal void NavigateToPage(string pageId) => _viewModel?.SelectPage(pageId);
+    internal void NavigateToPage(string pageId)
+    {
+        Navigation.SearchText = string.Empty;
+        _viewModel?.SelectPage(pageId);
+    }
 
     internal void RefreshSettingsSearch() => Navigation.RefreshFilter();
 
