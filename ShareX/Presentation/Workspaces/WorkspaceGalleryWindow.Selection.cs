@@ -139,6 +139,10 @@ public partial class WorkspaceGalleryWindow
             if (!press.Entry.IsSelected) SelectMedia(press.Entry, press.Modifiers);
             _pendingOpen = null;
             _dragPaths = SelectedPaths();
+            DragThumbnail.DataContext = press.Entry;
+            DragBadge.IsVisible = _dragPaths.Length > 1;
+            DragCount.Text = _dragPaths.Length.ToString();
+            UpdateDragToolTips();
             e.Pointer.Capture(MediaRows);
         }
 
@@ -161,6 +165,7 @@ public partial class WorkspaceGalleryWindow
     {
         // Native drag releases pointer capture. Keep self-drops blocked until the OS completes the transfer.
         _exporting = true;
+        HideDropPreview();
         List<IStorageFile> files = [];
         try
         {
@@ -189,6 +194,7 @@ public partial class WorkspaceGalleryWindow
         {
             CancelMediaDrag();
             _exporting = false;
+            UpdateDragToolTips();
             foreach (var file in files) file.Dispose();
         }
     }
@@ -215,15 +221,59 @@ public partial class WorkspaceGalleryWindow
 
     private void UpdateDragPreview()
     {
-        if (_dragPaths == null) return;
+        if (_dragPaths == null || _exporting || Places.TranslatePoint(_overPlaces, DragLayer) is not { } cursor) return;
         ListBoxItem? row = WorkspaceUnderPointer(_overPlaces);
         HighlightDropRow(row);
-        string count = _dragPaths.Length == 1 ? "1 archivo" : $"{_dragPaths.Length} archivos";
-        DropLabel.Text = row?.DataContext is WorkspaceChoice place
-            ? $"{(_dragCopy ? "Copiar" : "Mover")} {count} a «{place.Name}»"
-            : $"Arrastra {count} a un espacio de trabajo";
-        DropFolder.Text = "Ctrl para copiar · Esc para cancelar";
-        DropOverlay.IsVisible = true;
+        ShowDropPreview(cursor, row == null ? null : _dragCopy ? "Copiar" : "Mover");
+    }
+
+    private void ShowDropPreview(Point cursor, string? action)
+    {
+        DragThumbnail.IsVisible = _dragPaths != null;
+        DropLabel.Text = action;
+        DropLabel.IsVisible = action != null;
+        if (!DropOverlay.IsVisible)
+        {
+            DropOverlay.IsVisible = true;
+            UpdateDragToolTips();
+        }
+
+        // Keep the entire workspace list visible while choosing a destination.
+        DropOverlay.Measure(DragLayer.Bounds.Size);
+        Size size = DropOverlay.DesiredSize;
+        double x = cursor.X + 16, y = cursor.Y + 18;
+        if (Places.TranslatePoint(default, DragLayer) is { } origin &&
+            new Rect(origin, Places.Bounds.Size).Contains(cursor))
+        {
+            x = origin.X + Places.Bounds.Width + 16;
+            y = cursor.Y - size.Height / 2;
+        }
+        if (x + size.Width > DragLayer.Bounds.Width) x = cursor.X - size.Width - 12;
+        if (y + size.Height > DragLayer.Bounds.Height) y = cursor.Y - size.Height - 12;
+        Canvas.SetLeft(DropOverlay, Math.Max(0, x));
+        Canvas.SetTop(DropOverlay, Math.Max(0, y));
+    }
+
+    private void HideDropPreview()
+    {
+        DropOverlay.IsVisible = false;
+        DragThumbnail.DataContext = null;
+        HighlightDropRow(null);
+        UpdateDragToolTips();
+    }
+
+    private void UpdateDragToolTips()
+    {
+        if (!IsDraggingMedia && !DropOverlay.IsVisible)
+        {
+            ClearValue(ToolTip.ServiceEnabledProperty);
+            return;
+        }
+        if (!ToolTip.GetServiceEnabled(this)) return;
+        // Stop delayed tips and dismiss any path already visible when the drag started.
+        ToolTip.SetServiceEnabled(this, false);
+        foreach (var tile in _visibleTiles.Keys)
+            if (ToolTip.GetIsOpen(tile)) ToolTip.SetIsOpen(tile, false);
     }
 
     private ListBoxItem? WorkspaceUnderPointer(Point point)
@@ -250,8 +300,7 @@ public partial class WorkspaceGalleryWindow
         if (_dragPaths == null) return;
         _dragPaths = null;
         _dragScroll.Stop();
-        HighlightDropRow(null);
-        DropOverlay.IsVisible = false;
+        HideDropPreview();
         if (pointer?.Captured == MediaRows) pointer.Capture(null);
     }
 

@@ -49,6 +49,7 @@ public partial class WorkspaceGalleryWindow
             Anchor = _selectionAnchor,
             Modifiers = e.KeyModifiers
         };
+        UpdateDragToolTips();
         viewer.ScrollChanged += OnMarqueeScroll;
         e.Pointer.Capture(MediaRows);
     }
@@ -126,6 +127,7 @@ public partial class WorkspaceGalleryWindow
     {
         if (_marquee is not { } box) return;
         _marquee = null;
+        UpdateDragToolTips();
         _marqueeScroll.Stop();
         box.Viewer.ScrollChanged -= OnMarqueeScroll;
         if (cancel)

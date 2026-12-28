@@ -482,23 +482,26 @@ public partial class WorkspaceGalleryWindow : Window
             .Any(file => WorkspaceCatalog.IsMedia(file.Name)) == true);
         e.DragEffects = accept ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
-        DropOverlay.IsVisible = accept;
-        if (!accept) return;
+        if (!accept)
+        {
+            HideDropPreview();
+            return;
+        }
         var target = DropTarget((e.Source as Control)?.DataContext as WorkspaceChoice);
-        DropLabel.Text = $"Suelta para copiar en «{target.Name}»";
-        DropFolder.Text = target.Path;
+        HighlightDropRow(WorkspaceUnderPointer(e.GetPosition(Places)));
+        ShowDropPreview(e.GetPosition(DragLayer), $"Copiar en «{target.Name}»");
     }
 
     private void OnMediaLeave(object? sender, DragEventArgs e)
     {
-        DropOverlay.IsVisible = false;
+        HideDropPreview();
         _dragHasMedia = null;
         e.Handled = true;
     }
 
     private async void OnMediaDrop(object? sender, DragEventArgs e)
     {
-        DropOverlay.IsVisible = false;
+        HideDropPreview();
         _dragHasMedia = null;
         e.Handled = true;
         // Read the native data transfer before returning to the drag source.

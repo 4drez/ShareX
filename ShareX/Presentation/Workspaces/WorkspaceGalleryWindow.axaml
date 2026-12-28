@@ -199,21 +199,6 @@
                         <TextBlock Text="También puedes arrastrar imágenes o vídeos aquí." TextAlignment="Center"
                                    Foreground="{DynamicResource ShareX.Brush.Text.Secondary}" TextWrapping="Wrap"/>
                     </StackPanel>
-                    <Border x:Name="DropOverlay" IsVisible="False" IsHitTestVisible="False" Margin="5"
-                            Background="{DynamicResource ShareX.Brush.Overlay.Modal}" CornerRadius="9" BorderThickness="2"
-                            BorderBrush="{DynamicResource ShareX.Brush.Accent.Border}">
-                        <Border Background="{DynamicResource ShareX.Brush.Background.Panel}" CornerRadius="9" Padding="20,16"
-                                HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12">
-                            <StackPanel Spacing="6">
-                                <ui:IconPresenter Icon="{x:Static icons:AppIcons.FileDownload}" FontSize="26"
-                                                  Foreground="{DynamicResource ShareX.Brush.Accent.Icon}" HorizontalAlignment="Center"/>
-                                <TextBlock x:Name="DropLabel" FontSize="16" FontWeight="SemiBold" TextAlignment="Center"
-                                           TextTrimming="CharacterEllipsis" MaxLines="1"/>
-                                <TextBlock x:Name="DropFolder" FontSize="12" TextAlignment="Center" TextWrapping="Wrap"
-                                           MaxLines="3" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource ShareX.Brush.Text.Secondary}"/>
-                            </StackPanel>
-                        </Border>
-                    </Border>
                 </Grid>
             </Grid>
         </Grid>
@@ -253,6 +238,30 @@
                 </Button>
             </Grid>
         </Border>
+        <Canvas Grid.RowSpan="3" x:Name="DragLayer" IsHitTestVisible="False" ClipToBounds="True">
+            <Border x:Name="DropOverlay" IsVisible="False" Padding="2" CornerRadius="6" Opacity="0.9"
+                    Background="{DynamicResource ShareX.Brush.Background.Panel}" BoxShadow="0 2 7 #66000000"
+                    BorderBrush="{DynamicResource ShareX.Brush.Accent.Border}" BorderThickness="1">
+                <StackPanel Orientation="Horizontal">
+                    <Grid x:Name="DragThumbnail" Width="76" Height="44" x:DataType="history:ImageHistoryEntry">
+                        <Image Source="{Binding Thumbnail}" Stretch="Uniform"/>
+                        <ui:IconPresenter IsVisible="{Binding ShowPlaceholder}" Icon="{Binding PlaceholderIcon}"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="20"/>
+                        <Border IsVisible="{Binding ShowPlayIcon}" CornerRadius="10" Background="#BC101010"
+                                HorizontalAlignment="Center" VerticalAlignment="Center" Padding="4">
+                            <ui:IconPresenter Icon="{x:Static icons:AppIcons.Play}" FontSize="12" Foreground="White"/>
+                        </Border>
+                        <Border x:Name="DragBadge" HorizontalAlignment="Right" VerticalAlignment="Top" CornerRadius="9"
+                                Background="{DynamicResource ShareX.Brush.Accent}" MinWidth="18" Padding="4,1">
+                            <TextBlock x:Name="DragCount" FontWeight="SemiBold" FontSize="11" TextAlignment="Center"
+                                       Foreground="{DynamicResource ShareX.Brush.Accent.Foreground}"/>
+                        </Border>
+                    </Grid>
+                    <TextBlock x:Name="DropLabel" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold"
+                               MaxWidth="190" TextTrimming="CharacterEllipsis" MaxLines="1" Margin="8,4"/>
+                </StackPanel>
+            </Border>
+        </Canvas>
         <Border Grid.RowSpan="3" x:Name="PromptOverlay" Background="{DynamicResource ShareX.Brush.Overlay.Modal}" IsVisible="False">
             <Border Classes="tool-panel" Width="450" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="20">
                 <StackPanel Spacing="12">
