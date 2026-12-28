@@ -62,7 +62,7 @@ namespace ShareX
             }
             else
             {
-                await StartRecording(outputType, taskSettings, startMethod);
+                await StartRecording(outputType, taskSettings.ForCapture(), startMethod);
             }
         }
 

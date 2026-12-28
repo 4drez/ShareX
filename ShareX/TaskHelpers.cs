@@ -655,6 +655,9 @@ namespace ShareX
 
         public static string GetScreenshotsFolder(TaskSettings taskSettings = null, TaskMetadata metadata = null)
         {
+            // A selected folder is a literal path, even if its name contains tokens such as %y.
+            if (!string.IsNullOrEmpty(taskSettings?.CaptureFolder)) return taskSettings.CaptureFolder;
+
             string screenshotsFolder;
 
             NameParser nameParser = new NameParser(NameParserType.FilePath);
@@ -896,6 +899,7 @@ namespace ShareX
         {
             if (taskSettings == null) taskSettings = TaskSettings.GetDefaultTaskSettings();
 
+            taskSettings = taskSettings.ForCapture();
             await ScrollingCaptureWindowIntegration.StartStopAsync(taskSettings.CaptureSettingsReference.ScrollingCaptureOptions,
                 img => UploadManager.RunImageTask(img, taskSettings),
                 () => PlayNotificationSoundAsync(NotificationSound.ActionCompleted, taskSettings),
@@ -923,6 +927,12 @@ namespace ShareX
 
         public static void OpenScreenshotsFolder()
         {
+            if (ApplicationState.Settings.CaptureWorkspaces.ActiveFolder is string workspace)
+            {
+                FileHelpers.OpenFolder(workspace);
+                return;
+            }
+
             string screenshotsFolder = GetScreenshotsFolder();
 
             if (Directory.Exists(screenshotsFolder))

@@ -1,0 +1,186 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:icons="using:ShareX.Icons"
+        xmlns:ui="using:ShareX.AvaloniaUI.Controls"
+        xmlns:history="using:ShareX.HistoryLib"
+        xmlns:local="using:ShareX"
+        x:Class="ShareX.WorkspaceGalleryWindow"
+        Title="ShareX · Galería" Width="948" Height="610" MinWidth="736" MinHeight="460"
+        WindowStartupLocation="Manual" ShowInTaskbar="False">
+    <Window.Styles>
+        <Style Selector="ListBox.media, ListBox.places">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+        <Style Selector="ListBox.media ListBoxItem">
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        </Style>
+        <Style Selector="ListBox.media ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
+        <Style Selector="ListBox.places ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Padding" Value="10,9"/>
+        </Style>
+        <Style Selector="Button.tile">
+            <Setter Property="Background" Value="{DynamicResource ShareX.Brush.Control.Background}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ShareX.Brush.Border}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="5"/>
+            <Setter Property="Margin" Value="5"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style Selector="Button.tile:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="BorderBrush" Value="{DynamicResource ShareX.Brush.Accent.Border}"/>
+            <Setter Property="Background" Value="{DynamicResource ShareX.Brush.Control.Background.Hover}"/>
+        </Style>
+    </Window.Styles>
+
+    <Grid RowDefinitions="*,Auto,Auto" Background="{DynamicResource ShareX.Brush.Background.Main}">
+        <Grid ColumnDefinitions="212,*">
+            <Border Background="{DynamicResource ShareX.Brush.Background.Panel}"
+                    BorderBrush="{DynamicResource ShareX.Brush.Border}" BorderThickness="0,0,1,0" Padding="12,18,12,12">
+                <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="9">
+                    <TextBlock Text="Espacios de trabajo" FontWeight="SemiBold" FontSize="15" Margin="9,0,0,5"/>
+                    <ListBox x:Name="Places" Classes="places" Grid.Row="1" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="local:WorkspaceChoice">
+                                <Grid ColumnDefinitions="20,*,16" ColumnSpacing="7" ToolTip.Tip="{Binding Hint}">
+                                    <ui:IconPresenter Icon="{Binding Icon}" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" MaxLines="1"/>
+                                    <ui:IconPresenter Grid.Column="2" Icon="{x:Static icons:AppIcons.CircleCheck}"
+                                                      IsVisible="{Binding Active}" VerticalAlignment="Center"
+                                                      Foreground="{DynamicResource ShareX.Brush.Accent.Icon}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <Button Grid.Row="2" HorizontalAlignment="Stretch" Click="OnNewSpace">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <ui:IconPresenter Icon="{x:Static icons:AppIcons.FolderAdd}"/>
+                            <TextBlock Text="Nuevo espacio"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Grid.Row="3" x:Name="LinkButton" HorizontalAlignment="Stretch" Click="OnLinkFolder">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <ui:IconPresenter Icon="{x:Static icons:AppIcons.Link}"/>
+                            <TextBlock Text="Vincular carpeta"/>
+                        </StackPanel>
+                    </Button>
+                </Grid>
+            </Border>
+            <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*" Margin="12,14,10,6" RowSpacing="8">
+                <Grid ColumnDefinitions="*,Auto" Margin="6,0,6,0">
+                    <TextBlock x:Name="GalleryTitle" FontSize="21" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="CountLabel" Grid.Column="1" VerticalAlignment="Center" Margin="10,0,0,0"
+                               Foreground="{DynamicResource ShareX.Brush.Text.Secondary}"/>
+                </Grid>
+                <Grid Grid.Row="1" ColumnDefinitions="*,136,Auto" ColumnSpacing="8" Margin="5,0,5,0">
+                    <TextBox x:Name="SearchBox" PlaceholderText="Buscar por nombre de archivo"/>
+                    <ComboBox Grid.Column="1" x:Name="MediaType" SelectedIndex="0" HorizontalAlignment="Stretch">
+                        <ComboBoxItem Content="Todo"/>
+                        <ComboBoxItem Content="Imágenes"/>
+                        <ComboBoxItem Content="Vídeos"/>
+                    </ComboBox>
+                    <Button Grid.Column="2" ToolTip.Tip="Actualizar (F5)" Click="OnRefresh" AutomationProperties.Name="Actualizar">
+                        <ui:IconPresenter Icon="{x:Static icons:AppIcons.Refresh}"/>
+                    </Button>
+                </Grid>
+                <Grid Grid.Row="2">
+                    <ListBox x:Name="MediaRows" Classes="media neutral-selection"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemsPanel>
+                            <ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate>
+                        </ListBox.ItemsPanel>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="history:ImageHistoryRow">
+                                <ItemsControl ItemsSource="{Binding Items}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="history:ImageHistoryEntry">
+                                            <Button Classes="tile" Click="OnOpenMedia" ToolTip.Tip="{Binding Item.FilePath}"
+                                                    AttachedToVisualTree="OnTileAttached" DetachedFromVisualTree="OnTileDetached"
+                                                    DataContextChanged="OnTileChanged" AutomationProperties.Name="{Binding FileName}">
+                                                <StackPanel Width="{Binding ThumbnailWidth}" Spacing="6">
+                                                    <Border Height="{Binding ThumbnailHeight}" ClipToBounds="True" CornerRadius="5"
+                                                            Background="{DynamicResource ShareX.Brush.Background.Panel}">
+                                                        <Grid>
+                                                            <Image Source="{Binding Thumbnail}" Stretch="Uniform"/>
+                                                            <ui:IconPresenter IsVisible="{Binding ShowPlaceholder}" Icon="{Binding PlaceholderIcon}"
+                                                                              HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="30"/>
+                                                            <Border IsVisible="{Binding IsVideo}" Background="#C0202530" CornerRadius="5"
+                                                                    Padding="7,4" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="6">
+                                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                                    <ui:IconPresenter Icon="{x:Static icons:AppIcons.Play}" Foreground="White" FontSize="12"/>
+                                                                    <TextBlock Text="Vídeo" FontSize="11" Foreground="White"/>
+                                                                </StackPanel>
+                                                            </Border>
+                                                        </Grid>
+                                                    </Border>
+                                                    <TextBlock Text="{Binding FileName}" TextAlignment="Center" FontSize="12"
+                                                               TextTrimming="CharacterEllipsis" MaxLines="1" Margin="3,0,3,3"/>
+                                                </StackPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" x:Name="EmptyState" Spacing="10" IsHitTestVisible="False">
+                        <ui:IconPresenter Icon="{x:Static icons:AppIcons.Images}" HorizontalAlignment="Center" FontSize="36"
+                                          Foreground="{DynamicResource ShareX.Brush.Text.Secondary}"/>
+                        <TextBlock x:Name="EmptyLabel" Text="Cargando archivos…" TextAlignment="Center"/>
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </Grid>
+        <TextBlock x:Name="Notice" Grid.Row="1" IsVisible="False" Margin="16,6" TextWrapping="Wrap"/>
+        <Border Grid.Row="2" Padding="16,12" BorderBrush="{DynamicResource ShareX.Brush.Border}" BorderThickness="0,1,0,0">
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="10">
+                <StackPanel VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="Guardar en" FontSize="11" Foreground="{DynamicResource ShareX.Brush.Text.Secondary}"/>
+                    <TextBlock x:Name="Destination" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <Button Grid.Column="1" Click="OnOpenFolder" ToolTip.Tip="Abrir la carpeta de destino">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <ui:IconPresenter Icon="{x:Static icons:AppIcons.FolderOpen}"/>
+                        <TextBlock Text="Abrir carpeta"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="RecordButton" Grid.Column="2" Click="OnRecord">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <ui:IconPresenter Icon="{x:Static icons:AppIcons.ScreenRecording}"/>
+                        <TextBlock x:Name="RecordLabel" Text="Grabar vídeo"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="CaptureButton" Grid.Column="3" Classes="accent" Click="OnCapture">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <ui:IconPresenter Icon="{x:Static icons:AppIcons.Camera}"/>
+                        <TextBlock Text="Capturar región"/>
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </Border>
+        <Border Grid.RowSpan="3" x:Name="CreateOverlay" Background="{DynamicResource ShareX.Brush.Overlay.Modal}" IsVisible="False">
+            <Border Classes="tool-panel" Width="410" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="20">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Nuevo espacio de trabajo" FontSize="18" FontWeight="SemiBold"/>
+                    <TextBox x:Name="FolderName" PlaceholderText="Nombre de la carpeta" MaxLength="120" KeyDown="OnFolderKey"/>
+                    <TextBlock x:Name="ParentLabel" TextWrapping="Wrap" Foreground="{DynamicResource ShareX.Brush.Text.Secondary}"/>
+                    <TextBlock x:Name="FolderError" IsVisible="False" TextWrapping="Wrap"/>
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                        <Button Content="Cancelar" Click="OnCancelNew"/>
+                        <Button Content="Crear y seleccionar" Classes="accent" Click="OnCreate"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+    </Grid>
+</Window>

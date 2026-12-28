@@ -168,7 +168,7 @@ internal sealed class DesktopTrayIconService : ITrayIconService
             case TrayMouseButton.Left:
                 if (ApplicationState.Settings.TrayLeftDoubleClickAction == HotkeyType.None)
                 {
-                    await TaskHelpers.ExecuteJob(ApplicationState.Settings.TrayLeftClickAction);
+                    await HandleSingleClickAsync();
                 }
                 else
                 {
@@ -198,6 +198,15 @@ internal sealed class DesktopTrayIconService : ITrayIconService
         }
     }
 
+    private static System.Threading.Tasks.Task HandleSingleClickAsync()
+    {
+        if (!ApplicationState.Settings.OpenWorkspaceGalleryOnClick)
+            return TaskHelpers.ExecuteJob(ApplicationState.Settings.TrayLeftClickAction);
+
+        WorkspaceGalleryWindow.ShowGallery();
+        return System.Threading.Tasks.Task.CompletedTask;
+    }
+
     private async void OnSingleClickTimerTick(object? sender, EventArgs e)
     {
         _singleClickTimer.Stop();
@@ -205,7 +214,7 @@ internal sealed class DesktopTrayIconService : ITrayIconService
         if (_leftClickCount == 1)
         {
             _leftClickCount = 0;
-            await TaskHelpers.ExecuteJob(ApplicationState.Settings.TrayLeftClickAction);
+            await HandleSingleClickAsync();
         }
     }
 

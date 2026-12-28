@@ -73,6 +73,8 @@ namespace ShareX
         private WorkerTask(TaskSettings taskSettings)
         {
             Status = TaskStatus.InQueue;
+            // Quick tasks and the after-capture dialog may have replaced the flags since capture started.
+            taskSettings?.ApplyWorkspaceSavePolicy();
             Info = new TaskInfo(taskSettings);
         }
 

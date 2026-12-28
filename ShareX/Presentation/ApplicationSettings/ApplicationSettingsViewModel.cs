@@ -443,6 +443,12 @@ public sealed class ApplicationSettingsViewModel : INotifyPropertyChanged, IDisp
         set { if (value != null) SetSetting(Settings.TrayLeftDoubleClickAction, value.Value, x => Settings.TrayLeftDoubleClickAction = x); }
     }
 
+    public bool OpenWorkspaceGalleryOnClick
+    {
+        get => Settings.OpenWorkspaceGalleryOnClick;
+        set => SetSetting(Settings.OpenWorkspaceGalleryOnClick, value, x => Settings.OpenWorkspaceGalleryOnClick = x);
+    }
+
     public EnumOption<HotkeyType>? SelectedTrayLeftClickAction
     {
         get => Find(HotkeyTypeOptions, Settings.TrayLeftClickAction);

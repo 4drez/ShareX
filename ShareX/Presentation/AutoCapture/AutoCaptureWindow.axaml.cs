@@ -198,7 +198,7 @@ public partial class AutoCaptureWindow : Window
     private async Task TakeScreenshotAsync()
     {
         Rectangle rectangle = ApplicationState.Settings.AutoCaptureRegion;
-        TaskSettings taskSettings = TaskSettings;
+        TaskSettings taskSettings = TaskSettings.ForCapture();
         await _viewModel.TryCaptureAsync(rectangle, region => TaskHelpers.GetScreenshot(taskSettings).CaptureRectangleAsync(region), bitmap =>
         {
             taskSettings.AfterCaptureJob = taskSettings.AfterCaptureJob.Remove(AfterCaptureTasks.AnnotateImage, AfterCaptureTasks.OpenInPhotoEditor);

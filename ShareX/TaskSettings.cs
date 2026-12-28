@@ -73,6 +73,30 @@ namespace ShareX
         public bool OverrideCustomUploader = false;
         public int CustomUploaderIndex = 0;
 
+        // Per-operation snapshot. A recording may finish encoding after a workspace switch.
+        [JsonIgnore]
+        internal string CaptureFolder { get; private set; }
+
+        internal TaskSettings ForCapture()
+        {
+            string folder = ApplicationState.Settings.CaptureWorkspaces.ActiveFolder;
+            if (string.IsNullOrEmpty(folder)) return this;
+
+            // Keep the user's presets and references intact, including those reused by auto capture.
+            TaskSettings capture = (TaskSettings)MemberwiseClone();
+            capture.CaptureFolder = folder;
+            capture.ApplyWorkspaceSavePolicy();
+            return capture;
+        }
+
+        internal void ApplyWorkspaceSavePolicy()
+        {
+            if (string.IsNullOrEmpty(CaptureFolder)) return;
+
+            AfterCaptureJob |= AfterCaptureTasks.SaveImageToFile;
+            AfterCaptureJob &= ~(AfterCaptureTasks.DeleteFile | AfterCaptureTasks.SaveImageToFileWithDialog);
+        }
+
         public bool OverrideScreenshotsFolder = false;
         public string ScreenshotsFolder = "";
 

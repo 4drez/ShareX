@@ -49,7 +49,7 @@ namespace ShareX
         {
             if (taskSettings == null) taskSettings = TaskSettings.GetDefaultTaskSettings();
 
-            _ = CaptureAsync(taskSettings, autoHideForm);
+            _ = CaptureAsync(taskSettings.ForCapture(), autoHideForm);
         }
 
         /// <summary>
