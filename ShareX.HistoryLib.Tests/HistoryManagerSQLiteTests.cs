@@ -63,6 +63,28 @@ public class HistoryManagerSQLiteTests : IDisposable
     };
 
     [Fact]
+    public void OnlyMovesUpdateHistoryWithTheActualAvailableFileName()
+    {
+        using HistoryManagerSQLite manager = new(DatabasePath);
+        string destination = Directory.CreateDirectory(Path.Combine(directory, "Beta")).FullName;
+        var item = CreateItem(1);
+        item.FilePath = Path.Combine(directory, item.FileName);
+        File.WriteAllText(item.FilePath, "capture");
+        manager.AppendHistoryItemInBackground(item);
+        var copy = WorkspaceCatalog.TransferMedia(destination, [item.FilePath], WorkspaceTransfer.Copy, manager);
+        Assert.Equal(1, copy.Transferred);
+        Assert.True(manager.FlushBackgroundWrites(TimeSpan.FromSeconds(5)));
+        Assert.Equal(item.FilePath, Assert.Single(manager.GetHistoryItems()).FilePath);
+        var move = WorkspaceCatalog.TransferMedia(destination, [item.FilePath], WorkspaceTransfer.Move, manager);
+        Assert.Equal(1, move.Transferred);
+        Assert.Equal(0, move.HistoryFailures);
+        var updated = Assert.Single(manager.GetHistoryItems());
+        Assert.Equal(Path.Combine(destination, "capture-1 (2).png"), updated.FilePath);
+        Assert.True(File.Exists(updated.FilePath));
+        Assert.Equal(item.URL, updated.URL);
+    }
+
+    [Fact]
     public void RenamingUpdatesOnlyMatchingLocalPathsAndKeepsUploadMetadata()
     {
         using HistoryManagerSQLite manager = new(DatabasePath);

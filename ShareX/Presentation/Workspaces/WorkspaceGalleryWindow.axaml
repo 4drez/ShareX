@@ -26,6 +26,12 @@
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="Padding" Value="10,9"/>
         </Style>
+        <Style Selector="ListBox.places ListBoxItem.drop-target /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="BorderBrush" Value="{DynamicResource ShareX.Brush.Accent.Icon}"/>
+            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="Padding" Value="8,7"/>
+            <Setter Property="CornerRadius" Value="5"/>
+        </Style>
         <Style Selector="Button.tile">
             <!-- The shared button style fixes height at 40. A gallery tile must fit the preview and caption. -->
             <Setter Property="Height" Value="NaN"/>
@@ -96,7 +102,7 @@
                     <TextBlock x:Name="CountLabel" Grid.Column="1" VerticalAlignment="Center"
                                Foreground="{DynamicResource ShareX.Brush.Text.Secondary}"/>
                     <Button Grid.Column="1" x:Name="CopyButton" Height="34" Padding="10,0" IsVisible="False"
-                            Click="OnCopyFile" ToolTip.Tip="Copiar archivo (Ctrl+C)" AutomationProperties.Name="Copiar archivo">
+                            Click="OnCopyFile" ToolTip.Tip="Copiar selección (Ctrl+C)" AutomationProperties.Name="Copiar archivo">
                         <StackPanel Orientation="Horizontal" Spacing="7">
                             <ui:IconPresenter Icon="{x:Static icons:AppIcons.ClipboardCopy}" VerticalAlignment="Center"/>
                             <TextBlock x:Name="CopyLabel" Text="Copiar archivo" VerticalAlignment="Center"/>

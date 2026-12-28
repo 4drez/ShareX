@@ -38,7 +38,6 @@ public partial class WorkspaceGalleryWindow : Window
     private readonly DispatcherTimer _filter = new() { Interval = TimeSpan.FromMilliseconds(160) };
     private readonly DispatcherTimer _copyFeedback = new() { Interval = TimeSpan.FromSeconds(1.6) };
     private readonly List<ImageHistoryEntry> _entries = [];
-    private ImageHistoryEntry? _selected;
     private CancellationTokenSource? _scan;
     private FileInfo[] _files = [];
     private int _columns;
@@ -84,6 +83,7 @@ public partial class WorkspaceGalleryWindow : Window
         Opened += OnOpened;
         Closed += OnClosed;
         KeyDown += OnKeyDownGallery;
+        InitializeMediaSelection();
         MediaRows.AddHandler(KeyDownEvent, OnMediaKeyDown, RoutingStrategies.Tunnel);
         Places.SelectionChanged += OnPlaceSelected;
         _copyFeedback.Tick += (_, _) => ResetCopyLabel();
@@ -186,6 +186,7 @@ public partial class WorkspaceGalleryWindow : Window
     private void OnClosed(object? sender, EventArgs e)
     {
         _closed = true;
+        CancelMediaDrag();
         if (_instance == this) _instance = null;
         TaskManager.TaskChanged -= OnTaskChanged;
         _refresh.Stop();
@@ -351,7 +352,8 @@ public partial class WorkspaceGalleryWindow : Window
             else
             {
                 string renamed = WorkspaceCatalog.RenameMediaFile(path, name);
-                if (_selected?.Item.FilePath == path) _selected.Item.FilePath = renamed;
+                var selected = _entries.FirstOrDefault(x => x.IsSelected && x.Item.FilePath == path);
+                if (selected != null) selected.Item.FilePath = renamed;
                 if (renamed != path)
                 {
                     try
@@ -418,17 +420,16 @@ public partial class WorkspaceGalleryWindow : Window
             Dispatcher.UIThread.Post(ScheduleRefresh);
     }
 
-    private static (string Path, string Name, bool IsDefault) DropTarget(DragEventArgs e)
+    private static (string Path, string Name, bool IsDefault) DropTarget(WorkspaceChoice? place)
     {
         // Dropping on a workspace explicitly targets it without changing the next capture's destination.
-        string? folder = e.Source is Control { DataContext: WorkspaceChoice { All: false } place }
-            ? place.Folder : Catalog.ActiveFolder;
+        string? folder = place is { All: false } ? place.Folder : Catalog.ActiveFolder;
         return folder == null
             ? (TaskHelpers.GetScreenshotsFolder(), "Predeterminado", true)
             : (folder, new DirectoryInfo(folder).Name, false);
     }
 
-    private bool CanDrop(DragEventArgs e) => !_closed && !_importing && !PromptOverlay.IsVisible &&
+    private bool CanDrop(DragEventArgs e) => !_closed && !_importing && _dragPaths == null && !PromptOverlay.IsVisible &&
         (e.DragEffects & DragDropEffects.Copy) != 0;
 
     private void OnMediaDrag(object? sender, DragEventArgs e)
@@ -439,8 +440,7 @@ public partial class WorkspaceGalleryWindow : Window
         e.Handled = true;
         DropOverlay.IsVisible = accept;
         if (!accept) return;
-        var target = DropTarget(e);
-        if (DropFolder.Text == target.Path) return;
+        var target = DropTarget((e.Source as Control)?.DataContext as WorkspaceChoice);
         DropLabel.Text = $"Suelta para copiar en «{target.Name}»";
         DropFolder.Text = target.Path;
     }
@@ -467,29 +467,39 @@ public partial class WorkspaceGalleryWindow : Window
         }
 
         e.DragEffects = DragDropEffects.Copy;
-        var target = DropTarget(e);
+        var target = DropTarget((e.Source as Control)?.DataContext as WorkspaceChoice);
+        await TransferMediaAsync(paths, target, WorkspaceTransfer.Copy);
+    }
+
+    private async Task TransferMediaAsync(string[] paths, (string Path, string Name, bool IsDefault) target, WorkspaceTransfer mode)
+    {
+        if (_closed || _importing || paths.Length == 0) return;
         _importing = true;
-        ShowNotice($"Copiando en «{target.Name}»…");
+        bool move = mode == WorkspaceTransfer.Move;
+        var history = move ? ApplicationState.HistoryManager : null;
+        ShowNotice(move ? $"Moviendo a «{target.Name}»…" : $"Copiando en «{target.Name}»…");
         try
         {
-            MediaImportResult result = await Task.Run(() =>
+            MediaTransferResult result = await Task.Run(() =>
             {
                 if (target.IsDefault) Directory.CreateDirectory(target.Path);
-                return WorkspaceCatalog.ImportMedia(target.Path, paths);
+                return WorkspaceCatalog.TransferMedia(target.Path, paths, mode, history);
             });
             if (_closed) return;
             await LoadFilesAsync();
             if (_closed) return;
-            string message = result.Copied == 1 ? $"1 archivo copiado en «{target.Name}»." :
-                $"{result.Copied} archivos copiados en «{target.Name}».";
-            if (result.Skipped > 0) message += $" Se omitieron {result.Skipped} por formato o duplicado.";
-            if (result.Failed > 0) message += $" Fallos de copia · {result.Failed}. {result.FirstError}";
+            string action = move ? "movido" : "copiado";
+            string message = result.Transferred == 1 ? $"1 archivo {action} a «{target.Name}»." :
+                $"{result.Transferred} archivos {action}s a «{target.Name}».";
+            if (result.Skipped > 0) message += $" Omitidos por formato o duplicado · {result.Skipped}.";
+            if (result.Failed > 0) message += $" Fallos · {result.Failed}. {result.FirstError}";
+            if (result.HistoryFailures > 0) message += $" Rutas sin actualizar en el historial · {result.HistoryFailures}.";
             ShowNotice(message);
         }
         catch (Exception ex)
         {
             DebugHelper.WriteException(ex);
-            if (!_closed) ShowNotice("No se pudo copiar en la carpeta de destino. " + ex.Message);
+            if (!_closed) ShowNotice("No se pudo completar la operación. " + ex.Message);
         }
         finally
         {
@@ -509,6 +519,11 @@ public partial class WorkspaceGalleryWindow : Window
     private async Task LoadFilesAsync(bool clear = false)
     {
         if (_closed) return;
+        if (!clear && _dragPaths != null)
+        {
+            ScheduleRefresh();
+            return;
+        }
         _refresh.Stop();
         _scan?.Cancel();
         using CancellationTokenSource scan = new();
@@ -573,7 +588,8 @@ public partial class WorkspaceGalleryWindow : Window
     {
         _filter.Stop();
         if (_closed) return;
-        string? selectedPath = _selected?.Item.FilePath;
+        HashSet<string> selectedPaths = SelectedPaths().ToHashSet();
+        string? anchorPath = _selectionAnchor?.Item.FilePath;
         ClearRows();
         string query = SearchBox.Text?.Trim() ?? string.Empty;
         int kind = MediaType.SelectedIndex;
@@ -584,8 +600,10 @@ public partial class WorkspaceGalleryWindow : Window
             if (kind == 2 && !FileHelpers.IsVideoFile(file.Name)) continue;
             HistoryItem item = new() { FilePath = file.FullName, FileName = file.Name };
             _entries.Add(new ImageHistoryEntry(item, 198, 112, ImageHistoryThumbnailHeaderPosition.Bottom));
-            if (file.FullName == selectedPath) SelectMedia(_entries[^1]);
+            _entries[^1].IsSelected = selectedPaths.Contains(file.FullName);
+            if (file.FullName == anchorPath) _selectionAnchor = _entries[^1];
         }
+        UpdateSelection();
         CountLabel.Text = _entries.Count == 1 ? "1 archivo" : $"{_entries.Count:N0} archivos";
         EmptyLabel.Text = _files.Length == 0 ? "Las capturas y grabaciones aparecerán aquí." : "Ningún archivo coincide con el filtro.";
         EmptyState.IsVisible = _entries.Count == 0;
@@ -637,25 +655,10 @@ public partial class WorkspaceGalleryWindow : Window
         if (tile != null && _visibleTiles.Remove(tile, out var entry)) entry.Unrealize();
     }
 
-    private void SelectMedia(ImageHistoryEntry? entry)
-    {
-        if (_selected == entry) return;
-        if (_selected != null) _selected.IsSelected = false;
-        _selected = entry;
-        if (entry != null) entry.IsSelected = true;
-        CountLabel.IsVisible = entry == null;
-        CopyButton.IsVisible = entry != null;
-        ResetCopyLabel();
-    }
-
-    private void OnSelectMedia(object? sender, RoutedEventArgs e)
-    {
-        if (sender is Control { DataContext: ImageHistoryEntry entry }) SelectMedia(entry);
-    }
-
     private void OnOpenMedia(object? sender, TappedEventArgs e)
     {
-        if (sender is Control { DataContext: ImageHistoryEntry entry }) OpenMedia(entry);
+        // Avalonia raises DoubleTapped on press. Wait for the click so a quick drag never opens the viewer.
+        if (e.KeyModifiers == KeyModifiers.None && sender is Control { DataContext: ImageHistoryEntry entry }) _pendingOpen = entry;
     }
 
     private void OnMediaKeyDown(object? sender, KeyEventArgs e)
@@ -665,6 +668,7 @@ public partial class WorkspaceGalleryWindow : Window
         if (e.Key is Key.Enter or Key.F2 or Key.Delete)
         {
             e.Handled = true;
+            if (_selectionCount > 1 && entry.IsSelected) return;
             SelectMedia(entry);
             if (e.Key == Key.Enter) OpenMedia(entry);
             else if (e.Key == Key.F2) ShowPrompt(PromptKind.Rename, entry.Item.FilePath);
@@ -676,11 +680,17 @@ public partial class WorkspaceGalleryWindow : Window
     {
         if (sender is not Button { DataContext: ImageHistoryEntry entry } tile) return;
         e.Handled = true;
-        SelectMedia(entry);
+        if (!entry.IsSelected) SelectMedia(entry);
         ContextMenu menu = new();
-        menu.Items.Add(MenuAction("Copiar archivo", AppIcons.ClipboardCopy, () => CopyMedia(entry)));
+        menu.Items.Add(MenuAction(CopyCaption, AppIcons.ClipboardCopy, CopySelection));
+        AddTransferMenus(menu);
+        if (_selectionCount > 1)
+        {
+            menu.Open(tile);
+            return;
+        }
         if (!entry.IsVideo)
-            menu.Items.Add(MenuAction("Copiar imagen", AppIcons.ClipboardImage, () => CopyMedia(entry, asImage: true)));
+            menu.Items.Add(MenuAction("Copiar imagen", AppIcons.ClipboardImage, () => CopyMedia([entry.Item.FilePath], asImage: true)));
         menu.Items.Add(new Separator());
         menu.Items.Add(MenuAction("Abrir", AppIcons.ExternalLink, () => OpenMedia(entry)));
         string path = entry.Item.FilePath;
@@ -695,34 +705,33 @@ public partial class WorkspaceGalleryWindow : Window
         menu.Open(tile);
     }
 
-    private void OnCopyFile(object? sender, RoutedEventArgs e)
-    {
-        if (_selected != null) CopyMedia(_selected);
-    }
+    private void OnCopyFile(object? sender, RoutedEventArgs e) => CopySelection();
+
+    private void CopySelection() => CopyMedia(SelectedPaths());
 
     private void ResetCopyLabel()
     {
         _copyFeedback.Stop();
-        CopyLabel.Text = "Copiar archivo";
+        CopyLabel.Text = CopyCaption;
     }
 
-    private void CopyMedia(ImageHistoryEntry entry, bool asImage = false)
+    private void CopyMedia(string[] paths, bool asImage = false)
     {
-        string path = entry.Item.FilePath;
+        if (paths.Length == 0) return;
         ResetCopyLabel();
-        if (!File.Exists(path))
+        if (paths.Any(path => !File.Exists(path)))
         {
-            ShowNotice("El archivo ya no está disponible. Pulsa F5 para actualizar la galería.");
+            ShowNotice("Algún archivo ya no está disponible. Pulsa F5 para actualizar la galería.");
             return;
         }
-        bool copied = asImage ? ClipboardHelpers.CopyImageFromFile(path) : ClipboardHelpers.CopyFile(path);
+        bool copied = asImage ? ClipboardHelpers.CopyImageFromFile(paths[0]) : ClipboardHelpers.CopyFile(paths);
         if (!copied)
         {
             ShowNotice("No se pudo copiar al portapapeles. Vuelve a intentarlo.");
             return;
         }
         ShowNotice(null);
-        CopyLabel.Text = asImage ? "Imagen copiada" : "Copiado";
+        CopyLabel.Text = asImage ? "Imagen copiada" : paths.Length == 1 ? "Copiado" : $"{paths.Length} copiados";
         _copyFeedback.Start();
     }
 
@@ -755,7 +764,8 @@ public partial class WorkspaceGalleryWindow : Window
         if (e.Key == Key.Escape)
         {
             e.Handled = true;
-            if (PromptOverlay.IsVisible) PromptOverlay.IsVisible = false;
+            if (_dragPaths != null) CancelMediaDrag();
+            else if (PromptOverlay.IsVisible) PromptOverlay.IsVisible = false;
             else Close();
         }
         else if (e.Key == Key.F5 && !PromptOverlay.IsVisible)
@@ -763,11 +773,20 @@ public partial class WorkspaceGalleryWindow : Window
             e.Handled = true;
             await LoadFilesAsync();
         }
-        else if (e.Key == Key.C && e.KeyModifiers == (Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control)
-            && _selected != null && !PromptOverlay.IsVisible && !SearchBox.IsKeyboardFocusWithin)
+        else if (e.KeyModifiers == CommandKey && !PromptOverlay.IsVisible && !SearchBox.IsKeyboardFocusWithin && _dragPaths == null)
         {
-            e.Handled = true;
-            CopyMedia(_selected);
+            if (e.Key == Key.C && _selectionCount > 0)
+            {
+                e.Handled = true;
+                CopySelection();
+            }
+            else if (e.Key == Key.A)
+            {
+                e.Handled = true;
+                foreach (var entry in _entries) entry.IsSelected = true;
+                _selectionAnchor = _entries.FirstOrDefault();
+                UpdateSelection();
+            }
         }
     }
 }

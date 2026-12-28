@@ -38,8 +38,8 @@ public sealed class WorkspaceCatalogTests : IDisposable
         string notes = Write(_root.FullName, "notes.txt");
         string partial = Write(_root.FullName, $"clip-recording-{Guid.NewGuid():N}.mp4");
         string local = Write(destination, "a.jpg");
-        var result = WorkspaceCatalog.ImportMedia(destination, [photo, video, notes, partial, local, photo]);
-        Assert.Equal(2, result.Copied);
+        var result = WorkspaceCatalog.TransferMedia(destination, [photo, video, notes, partial, local, photo], WorkspaceTransfer.Copy);
+        Assert.Equal(2, result.Transferred);
         Assert.Equal(4, result.Skipped);
         Assert.Equal(0, result.Failed);
         Assert.Equal(3, Directory.GetFiles(destination).Length);
@@ -59,8 +59,8 @@ public sealed class WorkspaceCatalogTests : IDisposable
         string existing = Write(destination, "foto.png");
         File.WriteAllText(existing, "original");
         Directory.CreateDirectory(Path.Combine(destination, "foto (2).png"));
-        var result = WorkspaceCatalog.ImportMedia(destination, [first, second]);
-        Assert.Equal(2, result.Copied);
+        var result = WorkspaceCatalog.TransferMedia(destination, [first, second], WorkspaceTransfer.Copy);
+        Assert.Equal(2, result.Transferred);
         Assert.Equal("original", File.ReadAllText(existing));
         Assert.Equal("test", File.ReadAllText(Path.Combine(destination, "foto (3).png")));
         Assert.Equal("second", File.ReadAllText(Path.Combine(destination, "foto (4).png")));
@@ -72,13 +72,35 @@ public sealed class WorkspaceCatalogTests : IDisposable
     {
         string video = Write(_root.FullName, "clip.mp4");
         string destination = _root.CreateSubdirectory("Destino").FullName;
-        var result = WorkspaceCatalog.ImportMedia(destination, [Path.Combine(_root.FullName, "missing.png"), video]);
-        Assert.Equal(1, result.Copied);
+        var result = WorkspaceCatalog.TransferMedia(destination, [Path.Combine(_root.FullName, "missing.png"), video], WorkspaceTransfer.Copy);
+        Assert.Equal(1, result.Transferred);
         Assert.Equal(1, result.Failed);
         Assert.Equal("clip.mp4", Path.GetFileName(Assert.Single(Directory.GetFiles(destination))));
         string missing = Path.Combine(_root.FullName, "unlinked");
-        Assert.Equal(1, WorkspaceCatalog.ImportMedia(missing, [video]).Failed);
+        Assert.Equal(1, WorkspaceCatalog.TransferMedia(missing, [video], WorkspaceTransfer.Copy).Failed);
         Assert.False(Directory.Exists(missing));
+        Assert.Equal(1, WorkspaceCatalog.TransferMedia(missing, [video], WorkspaceTransfer.Move).Failed);
+        Assert.True(File.Exists(video));
+    }
+
+    [Fact]
+    public void MovingMixedSelectionSkipsLocalFilesAndContinuesAfterErrors()
+    {
+        string destination = _root.CreateSubdirectory("Destino").FullName;
+        string image = Write(_root.FullName, "foto.png");
+        string video = Write(_root.FullName, "vídeo.mp4");
+        string local = Write(destination, "foto.png");
+        File.WriteAllText(local, "keep");
+        string missing = Path.Combine(_root.FullName, "missing.mp4");
+        var result = WorkspaceCatalog.TransferMedia(destination, [image, local, missing, video, image], WorkspaceTransfer.Move);
+        Assert.Equal(2, result.Transferred);
+        Assert.Equal(2, result.Skipped);
+        Assert.Equal(1, result.Failed);
+        Assert.False(File.Exists(image));
+        Assert.False(File.Exists(video));
+        Assert.Equal("keep", File.ReadAllText(local));
+        Assert.Equal("test", File.ReadAllText(Path.Combine(destination, "foto (2).png")));
+        Assert.Equal("test", File.ReadAllText(Path.Combine(destination, "vídeo.mp4")));
     }
 
     [Fact]

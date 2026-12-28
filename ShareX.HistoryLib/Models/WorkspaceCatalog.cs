@@ -11,7 +11,9 @@ using System.Threading;
 
 namespace ShareX.HistoryLib;
 
-public sealed record MediaImportResult(int Copied, int Skipped, int Failed, string? FirstError);
+public enum WorkspaceTransfer { Copy, Move }
+
+public sealed record MediaTransferResult(int Transferred, int Skipped, int Failed, string? FirstError, int HistoryFailures);
 
 /// <summary>Only the registered folders and the destination are persisted. "All" is a view, never a destination.</summary>
 public sealed class WorkspaceCatalog
@@ -76,13 +78,15 @@ public sealed class WorkspaceCatalog
         return destination;
     }
 
-    /// <summary>Copy local media into one fixed destination without starting any upload or capture tasks.</summary>
-    public static MediaImportResult ImportMedia(string destination, IEnumerable<string> sources)
+    /// <summary>Transfer local media into one fixed destination without starting upload or capture tasks.</summary>
+    public static MediaTransferResult TransferMedia(string destination, IEnumerable<string> sources,
+        WorkspaceTransfer mode, HistoryManagerSQLite? history = null)
     {
         string folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination));
         HashSet<string> seen = new(Paths);
-        int copied = 0, skipped = 0, failed = 0;
+        int transferred = 0, skipped = 0, failed = 0, historyFailures = 0;
         string? firstError = null;
+        if (mode == WorkspaceTransfer.Move) history?.FlushBackgroundWrites(TimeSpan.FromSeconds(5));
         foreach (string source in sources)
         {
             try
@@ -100,8 +104,23 @@ public sealed class WorkspaceCatalog
                     continue;
                 }
 
-                CopyMediaFile(path, folder);
-                copied++;
+                if (mode == WorkspaceTransfer.Move)
+                {
+                    string moved = MoveToAvailableName(path, folder, Path.GetFileName(path));
+                    if (File.Exists(path)) throw new IOException("Se creó una copia, pero se conserva el original.");
+                    try
+                    {
+                        history?.RenameFileReferences(path, moved);
+                    }
+                    catch (Exception ex)
+                    {
+                        // The file has already moved. Do not retry the operation or move it back.
+                        DebugHelper.WriteException(ex);
+                        historyFailures++;
+                    }
+                }
+                else CopyMediaFile(path, folder);
+                transferred++;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
@@ -109,7 +128,7 @@ public sealed class WorkspaceCatalog
                 firstError ??= Path.GetFileName(source) + " · " + ex.Message;
             }
         }
-        return new(copied, skipped, failed, firstError);
+        return new(transferred, skipped, failed, firstError, historyFailures);
     }
 
     private static void CopyMediaFile(string source, string folder)
@@ -122,27 +141,31 @@ public sealed class WorkspaceCatalog
         try
         {
             using (output) input.CopyTo(output);
-            string stem = Path.GetFileNameWithoutExtension(source);
-            string extension = Path.GetExtension(source);
-            for (int n = 1; ; n++)
-            {
-                string name = n == 1 ? Path.GetFileName(source) : $"{stem} ({n}){extension}";
-                string target = Path.Combine(folder, name);
-                try
-                {
-                    File.Move(temp, target, overwrite: false);
-                    return;
-                }
-                catch (IOException) when (File.Exists(target) || Directory.Exists(target))
-                {
-                    // A concurrent import may have claimed this name.
-                }
-            }
+            MoveToAvailableName(temp, folder, Path.GetFileName(source));
         }
         catch
         {
             File.Delete(temp);
             throw;
+        }
+    }
+
+    private static string MoveToAvailableName(string source, string folder, string fileName)
+    {
+        string stem = Path.GetFileNameWithoutExtension(fileName);
+        string extension = Path.GetExtension(fileName);
+        for (int n = 1; ; n++)
+        {
+            string target = Path.Combine(folder, n == 1 ? fileName : $"{stem} ({n}){extension}");
+            try
+            {
+                File.Move(source, target, overwrite: false);
+                return target;
+            }
+            catch (IOException) when (File.Exists(target) || Directory.Exists(target))
+            {
+                // Another file or folder already owns this name. Never overwrite it.
+            }
         }
     }
 
