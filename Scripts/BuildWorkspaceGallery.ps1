@@ -53,8 +53,29 @@ try {
         Write-Warning 'Si no dispones de grabación nativa, configura la ruta de FFmpeg en ShareX.'
     }
 
-    Write-Output 'Cierra primero otras instancias de ShareX. Para probar con ajustes separados ejecuta'
-    Write-Output "& '$exe' -portable"
+    # ShareX recognizes this marker on startup without any command line arguments.
+    $marker = Join-Path $out 'Portable'
+    if (-not (Test-Path -LiteralPath $marker)) {
+        New-Item -ItemType File -Path $marker | Out-Null
+    }
+    $profileDir = Join-Path $out 'ShareX'
+    [void][IO.Directory]::CreateDirectory($profileDir)
+    $config = Join-Path $profileDir 'ApplicationConfig.json'
+    if (-not (Test-Path -LiteralPath $config)) {
+        [ordered]@{
+            Language = 'Spanish'
+            AutoCheckUpdate = $false
+            ShowStartScreen = $false
+            ShowIconPackPrompt = $false
+            ShowTray = $true
+            OpenWorkspaceGalleryOnClick = $true
+        } | ConvertTo-Json | Set-Content -LiteralPath $config -Encoding utf8
+    }
+    Copy-Item -LiteralPath (Join-Path $root 'LICENSE.txt') -Destination $out
+    Copy-Item -LiteralPath (Join-Path $root 'Licenses') -Destination $out -Recurse -Force
+
+    Write-Output 'Cierra las otras instancias de ShareX y abre este ejecutable con su carpeta completa.'
+    Write-Output $exe
 }
 finally {
     Pop-Location

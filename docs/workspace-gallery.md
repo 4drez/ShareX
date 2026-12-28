@@ -24,10 +24,10 @@ Si usas un SDK local, añade `-DotNetPath 'C:\ruta\al\sdk\dotnet.exe'` al comand
 
 El script usa el [paquete avalonia-nuget del build original](https://github.com/ShareX/ShareX/actions/runs/52207824980/artifacts/18015421129) para `f37106a` en la carpeta hermana indicada por `NuGet.config`. Si caduca el artefacto, prepara los paquetes siguiendo [Building](cross-platform.md#building) y vuelve a ejecutar el script. Se ejecutan las pruebas de espacios y se genera una versión autónoma sin instalarla. El script copia el FFmpeg de la instalación habitual de ShareX si existe y la versión de prueba aún no tiene uno. Para la grabación nativa de Windows no hace falta FFmpeg.
 
-Cierra otras instancias de ShareX antes de probar. Para usar un perfil separado, ejecuta siempre la versión de prueba con el parámetro portátil. Al abrir un perfil nuevo el historial anterior no aparece, pero puedes vincular una carpeta de capturas existente.
+Cierra las otras instancias de ShareX y abre el ejecutable con doble clic. El archivo vacío `Portable` que hay a su lado activa el perfil independiente de la subcarpeta `ShareX`. Mantén todos los archivos juntos en una carpeta con permisos de escritura. El perfil inicial está en español y tiene desactivada la búsqueda de actualizaciones. Si quieres ver capturas anteriores, vincula su carpeta.
 
 ```powershell
-& .\ShareX\bin\Gallery\win-x64\ShareX.exe -portable
+& .\ShareX\bin\Gallery\win-x64\ShareX.exe
 ```
 
 ## Verificación manual

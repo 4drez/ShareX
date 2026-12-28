@@ -157,6 +157,7 @@ public partial class WorkspaceGalleryWindow : Window
         Places.SelectedIndex = _all ? 0 : places.FindIndex(x => x.Active);
         _updatingPlaces = false;
         UnlinkButton.IsVisible = CanUnlink;
+        DestinationCaption.Text = active == null ? "Guardar en · Predeterminado" : "Guardar en · " + new DirectoryInfo(active).Name;
         Destination.Text = path;
         ToolTip.SetTip(Destination, path);
         GalleryTitle.Text = _all ? "Todas las capturas" : (Places.SelectedItem as WorkspaceChoice)?.Name;
