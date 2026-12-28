@@ -63,6 +63,20 @@ public class HistoryManagerSQLiteTests : IDisposable
     };
 
     [Fact]
+    public void RenamingUpdatesOnlyMatchingLocalPathsAndKeepsUploadMetadata()
+    {
+        using HistoryManagerSQLite manager = new(DatabasePath);
+        HistoryItem first = CreateItem(1);
+        HistoryItem unrelated = CreateItem(2);
+        manager.AppendHistoryItems([first, unrelated, first]);
+        string renamed = Path.Combine(directory, "renamed.png");
+        manager.RenameFileReferences(first.FilePath, renamed);
+        var items = manager.GetHistoryItems();
+        Assert.Equal(2, items.Count(x => x.FilePath == renamed && x.FileName == "renamed.png" && x.URL == first.URL));
+        Assert.Single(items, x => x.FilePath == unrelated.FilePath && x.FileName == unrelated.FileName);
+    }
+
+    [Fact]
     public void ClosingRightAfterQueuedWritesKeepsEveryItemOnce()
     {
         HistoryManagerSQLite manager = new HistoryManagerSQLite(DatabasePath);

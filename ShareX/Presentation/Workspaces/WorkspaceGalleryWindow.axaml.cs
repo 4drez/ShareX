@@ -14,6 +14,7 @@ using ShareX.AvaloniaUI.Theming;
 using ShareX.HelpersLib;
 using ShareX.HistoryLib;
 using ShareX.Icons;
+using ShareX.Platform;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -44,7 +45,9 @@ public partial class WorkspaceGalleryWindow : Window
     private bool _all = true;
     private bool _closed;
     private bool _updatingPlaces;
-    private string _parent = string.Empty;
+    private enum PromptKind { NewSpace, Rename, Delete }
+    private PromptKind _promptKind;
+    private string _promptPath = string.Empty;
     private string? _defaultFolder;
 
     private static WorkspaceCatalog Catalog => ApplicationState.Settings.CaptureWorkspaces;
@@ -249,7 +252,7 @@ public partial class WorkspaceGalleryWindow : Window
         }
 
         _all = false;
-        CreateOverlay.IsVisible = false;
+        PromptOverlay.IsVisible = false;
         UpdatePlaces();
         SettingManager.SaveApplicationConfigAsync();
         await LoadFilesAsync(true);
@@ -268,52 +271,122 @@ public partial class WorkspaceGalleryWindow : Window
         await LoadFilesAsync(true);
     }
 
-    private void OnNewSpace(object? sender, RoutedEventArgs e)
+    private void OnNewSpace(object? sender, RoutedEventArgs e) =>
+        ShowPrompt(PromptKind.NewSpace, FileHelpers.GetAbsolutePath(AppPaths.ScreenshotsParentFolder));
+
+    private void ShowPrompt(PromptKind kind, string path)
     {
-        _parent = FileHelpers.GetAbsolutePath(AppPaths.ScreenshotsParentFolder);
-        ParentLabel.Text = "Se creará dentro de " + _parent;
-        FolderName.Text = string.Empty;
-        FolderError.IsVisible = false;
-        CreateOverlay.IsVisible = true;
-        FolderName.Focus();
+        _promptKind = kind;
+        _promptPath = path;
+        bool rename = kind == PromptKind.Rename;
+        (PromptTitle.Text, PromptDetails.Text, ConfirmButton.Content) = kind switch
+        {
+            PromptKind.Rename => ("Cambiar nombre", "Carpeta · " + Path.GetDirectoryName(path), "Guardar"),
+            PromptKind.Delete => ("¿Enviar a la papelera?", path, "Enviar a la papelera"),
+            _ => ("Nuevo espacio de trabajo", "Se creará dentro de " + path, "Crear y seleccionar")
+        };
+        NameBox.PlaceholderText = rename ? "Nombre del archivo" : "Nombre de la carpeta";
+        NameBox.MaxLength = rename ? 255 : 120;
+        NameBox.Text = rename ? Path.GetFileNameWithoutExtension(path) : string.Empty;
+        ExtensionLabel.Text = rename ? Path.GetExtension(path) : string.Empty;
+        ExtensionLabel.IsVisible = rename;
+        NameRow.IsVisible = kind != PromptKind.Delete;
+        PromptError.IsVisible = false;
+        PromptOverlay.IsVisible = true;
+        if (kind == PromptKind.Delete) CancelButton.Focus();
+        else
+        {
+            NameBox.Focus();
+            NameBox.SelectAll();
+        }
     }
 
-    private void OnCancelNew(object? sender, RoutedEventArgs e) => CreateOverlay.IsVisible = false;
+    private void OnCancelPrompt(object? sender, RoutedEventArgs e) => PromptOverlay.IsVisible = false;
 
-    private void OnFolderKey(object? sender, KeyEventArgs e)
+    private void OnNameKey(object? sender, KeyEventArgs e)
     {
         if (e.Key != Key.Enter) return;
         e.Handled = true;
-        OnCreate(sender, e);
+        OnConfirmPrompt(sender, e);
     }
 
-    private async void OnCreate(object? sender, RoutedEventArgs e)
+    private async void OnConfirmPrompt(object? sender, RoutedEventArgs e)
     {
+        if (!PromptOverlay.IsVisible || !ConfirmButton.IsEnabled) return;
+        ConfirmButton.IsEnabled = false;
         try
         {
-            string path = WorkspaceCatalog.NewFolderPath(_parent, FolderName.Text ?? string.Empty);
-            if (Directory.Exists(path) || File.Exists(path))
+            string path = _promptPath;
+            string name = NameBox.Text ?? string.Empty;
+            if (_promptKind == PromptKind.NewSpace)
             {
-                ShowFolderError("El nombre ya existe. Para usar esa carpeta, elige «Vincular carpeta».");
+                string folder = WorkspaceCatalog.NewFolderPath(path, name);
+                if (Directory.Exists(folder) || File.Exists(folder))
+                {
+                    ShowPromptError("El nombre ya existe. Para usar esa carpeta, elige «Vincular carpeta».");
+                    return;
+                }
+                Directory.CreateDirectory(folder);
+                await SelectFolderAsync(folder);
                 return;
             }
-            Directory.CreateDirectory(path);
-            await SelectFolderAsync(path);
+
+            if (!File.Exists(path))
+            {
+                ShowPromptError("El archivo ya no está disponible.");
+                return;
+            }
+            if (_promptKind == PromptKind.Delete)
+            {
+                if (!PlatformServices.Current.Shell.RecycleFile(path))
+                {
+                    ShowPromptError("No se pudo enviar el archivo a la papelera. Comprueba que esté en una unidad local y no esté en uso.");
+                    return;
+                }
+                SelectMedia(null);
+            }
+            else
+            {
+                string renamed = WorkspaceCatalog.RenameMediaFile(path, name);
+                if (_selected?.Item.FilePath == path) _selected.Item.FilePath = renamed;
+                if (renamed != path)
+                {
+                    try
+                    {
+                        ApplicationState.HistoryManager?.RenameFileReferences(path, renamed);
+                    }
+                    catch (Exception ex)
+                    {
+                        DebugHelper.WriteException(ex);
+                        PromptOverlay.IsVisible = false;
+                        await LoadFilesAsync();
+                        ShowNotice("Se cambió el nombre del archivo, pero no se pudo actualizar el historial.");
+                        return;
+                    }
+                }
+            }
+            PromptOverlay.IsVisible = false;
+            await LoadFilesAsync();
         }
         catch (ArgumentException)
         {
-            ShowFolderError("Escribe un nombre de carpeta válido, sin rutas ni barras.");
+            ShowPromptError("Escribe un nombre válido, sin rutas ni barras.");
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        catch (Exception ex)
         {
-            ShowFolderError("No se pudo crear el espacio. " + ex.Message);
+            DebugHelper.WriteException(ex);
+            ShowPromptError("No se pudo completar la operación. " + ex.Message);
+        }
+        finally
+        {
+            ConfirmButton.IsEnabled = true;
         }
     }
 
-    private void ShowFolderError(string message)
+    private void ShowPromptError(string message)
     {
-        FolderError.Text = message;
-        FolderError.IsVisible = true;
+        PromptError.Text = message;
+        PromptError.IsVisible = true;
     }
 
     private async void OnLinkFolder(object? sender, RoutedEventArgs e)
@@ -505,12 +578,15 @@ public partial class WorkspaceGalleryWindow : Window
 
     private void OnMediaKeyDown(object? sender, KeyEventArgs e)
     {
-        if (CreateOverlay.IsVisible || e.Key != Key.Enter || e.KeyModifiers != KeyModifiers.None) return;
-        if (e.Source is Button { DataContext: ImageHistoryEntry entry })
+        if (PromptOverlay.IsVisible || e.KeyModifiers != KeyModifiers.None ||
+            e.Source is not Button { DataContext: ImageHistoryEntry entry }) return;
+        if (e.Key is Key.Enter or Key.F2 or Key.Delete)
         {
             e.Handled = true;
             SelectMedia(entry);
-            OpenMedia(entry);
+            if (e.Key == Key.Enter) OpenMedia(entry);
+            else if (e.Key == Key.F2) ShowPrompt(PromptKind.Rename, entry.Item.FilePath);
+            else if (PlatformServices.Current.Shell.RecycleFileSupport.IsSupported) ShowPrompt(PromptKind.Delete, entry.Item.FilePath);
         }
     }
 
@@ -525,6 +601,15 @@ public partial class WorkspaceGalleryWindow : Window
             menu.Items.Add(MenuAction("Copiar imagen", AppIcons.ClipboardImage, () => CopyMedia(entry, asImage: true)));
         menu.Items.Add(new Separator());
         menu.Items.Add(MenuAction("Abrir", AppIcons.ExternalLink, () => OpenMedia(entry)));
+        string path = entry.Item.FilePath;
+        menu.Items.Add(MenuAction("Mostrar en carpeta", AppIcons.FolderOpen, () => FileHelpers.OpenFolderWithFile(path)));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(MenuAction("Cambiar nombre", AppIcons.FileEdit, () => ShowPrompt(PromptKind.Rename, path)));
+        var support = PlatformServices.Current.Shell.RecycleFileSupport;
+        MenuItem delete = MenuAction("Eliminar", AppIcons.Trash, () => ShowPrompt(PromptKind.Delete, path));
+        delete.IsEnabled = support.IsSupported;
+        if (!support.IsSupported) ToolTip.SetTip(delete, support.Reason);
+        menu.Items.Add(delete);
         menu.Open(tile);
     }
 
@@ -588,16 +673,16 @@ public partial class WorkspaceGalleryWindow : Window
         if (e.Key == Key.Escape)
         {
             e.Handled = true;
-            if (CreateOverlay.IsVisible) CreateOverlay.IsVisible = false;
+            if (PromptOverlay.IsVisible) PromptOverlay.IsVisible = false;
             else Close();
         }
-        else if (e.Key == Key.F5 && !CreateOverlay.IsVisible)
+        else if (e.Key == Key.F5 && !PromptOverlay.IsVisible)
         {
             e.Handled = true;
             await LoadFilesAsync();
         }
         else if (e.Key == Key.C && e.KeyModifiers == (Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control)
-            && _selected != null && !CreateOverlay.IsVisible && !SearchBox.IsKeyboardFocusWithin)
+            && _selected != null && !PromptOverlay.IsVisible && !SearchBox.IsKeyboardFocusWithin)
         {
             e.Handled = true;
             CopyMedia(_selected);

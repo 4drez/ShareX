@@ -171,6 +171,20 @@ SELECT last_insert_rowid();";
             return true;
         }
 
+        public void RenameFileReferences(string oldPath, string newPath)
+        {
+            lock (connectionLock)
+            {
+                if (disposed) return;
+                using SqliteCommand cmd = connection.CreateCommand();
+                cmd.CommandText = "UPDATE History SET FilePath = @newPath, FileName = @newName WHERE FilePath = @oldPath;";
+                cmd.Parameters.AddWithValue("@newPath", newPath);
+                cmd.Parameters.AddWithValue("@newName", System.IO.Path.GetFileName(newPath));
+                cmd.Parameters.AddWithValue("@oldPath", oldPath);
+                cmd.ExecuteNonQuery();
+            }
+        }
+
         public void Edit(HistoryItem item)
         {
             lock (connectionLock)

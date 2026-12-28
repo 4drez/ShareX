@@ -38,6 +38,10 @@ public interface IShellService
     /// <summary>Opens the containing folder and selects the file where the file manager supports it.</summary>
     bool RevealInFileManager(string path);
 
+    /// <summary>Recycle only. Hosts without a trash provider must never fall back to permanent deletion.</summary>
+    FeatureSupport RecycleFileSupport => FeatureSupport.NotSupported("The system trash is unavailable.");
+    bool RecycleFile(string path) => false;
+
     /// <summary>
     /// The MIME type the system associates with a file extension such as ".png", or null. Windows reads the registry,
     /// Linux the shared-mime-info and mime.types databases. Callers keep their own table for the common types.

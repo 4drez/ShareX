@@ -39,6 +39,10 @@ public sealed class WindowsShellService : IShellService
 
     public bool OpenPath(string path) => Start(path);
 
+    public FeatureSupport RecycleFileSupport => FeatureSupport.Supported;
+
+    public bool RecycleFile(string path) => WindowsRecycleBin.MoveFile(path);
+
     // Preserve v22's Explorer desktop-list-view capability; an unavailable shell view makes the native operation return false.
     public FeatureSupport DesktopIconsSupport => FeatureSupport.Supported;
 

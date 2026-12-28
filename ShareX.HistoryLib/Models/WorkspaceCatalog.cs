@@ -47,14 +47,31 @@ public sealed class WorkspaceCatalog
         return true;
     }
 
-    public static string NewFolderPath(string parent, string name)
+    private static string ValidName(string name)
     {
         name = name.Trim();
         if (name.Length == 0 || name is "." or ".." || name.EndsWith('.') ||
             name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || Path.GetFileName(name) != name)
             throw new ArgumentException(nameof(name));
+        return name;
+    }
 
-        return Path.Combine(Path.GetFullPath(parent), name);
+    public static string NewFolderPath(string parent, string name) =>
+        Path.Combine(Path.GetFullPath(parent), ValidName(name));
+
+    public static string RenameMediaFile(string path, string name)
+    {
+        if (!Path.IsPathFullyQualified(path) || !IsMedia(path)) throw new ArgumentException(nameof(path));
+        string extension = Path.GetExtension(path);
+        name = name.Trim();
+        if (name == Path.GetFileNameWithoutExtension(path)) return path;
+        if (name.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) name = name[..^extension.Length];
+        string destination = Path.Combine(Path.GetDirectoryName(path)!, ValidName(name) + extension);
+        if (!IsMedia(destination)) throw new ArgumentException(nameof(name));
+
+        // Never overwrite a file that arrived between opening the dialog and saving.
+        if (path != destination) File.Move(path, destination, overwrite: false);
+        return destination;
     }
 
     /// <summary>Read only the top level of each folder. Never import files into the history database.</summary>

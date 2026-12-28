@@ -30,6 +30,37 @@ public sealed class WorkspaceCatalogTests : IDisposable
     }
 
     [Fact]
+    public void RenameKeepsTheFolderAndExtensionAndNeverReplacesAnotherFile()
+    {
+        string source = Write(_root.FullName, "original.MP4");
+        string other = Write(_root.FullName, "otro.MP4");
+        File.WriteAllText(other, "keep");
+        Assert.Throws<IOException>(() => WorkspaceCatalog.RenameMediaFile(source, "otro"));
+        Assert.Equal("keep", File.ReadAllText(other));
+        Assert.Equal("test", File.ReadAllText(source));
+        string renamed = WorkspaceCatalog.RenameMediaFile(source, "Prueba 1.mp4");
+        Assert.Equal(Path.Combine(_root.FullName, "Prueba 1.MP4"), renamed);
+        Assert.False(File.Exists(source));
+        Assert.Equal("test", File.ReadAllText(renamed));
+        Assert.Equal(renamed, WorkspaceCatalog.RenameMediaFile(renamed, "Prueba 1"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(".")]
+    [InlineData("  ")]
+    [InlineData("..")]
+    [InlineData("../outside")]
+    [InlineData("nested/file")]
+    [InlineData("name.")]
+    public void RenameRejectsPathsAndEmptyNames(string name)
+    {
+        string source = Write(_root.FullName, "capture.png");
+        Assert.Throws<ArgumentException>(() => WorkspaceCatalog.RenameMediaFile(source, name));
+        Assert.True(File.Exists(source));
+    }
+
+    [Fact]
     public void ExistingFoldersAreDeduplicatedAndTheActivePathRoundTripsLiterally()
     {
         WorkspaceCatalog catalog = new();
