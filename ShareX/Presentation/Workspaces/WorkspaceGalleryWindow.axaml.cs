@@ -45,6 +45,8 @@ public partial class WorkspaceGalleryWindow : Window
     private bool _all = true;
     private bool _closed;
     private bool _updatingPlaces;
+    private bool _importing;
+    private bool? _dragHasMedia;
     private enum PromptKind { NewSpace, Rename, Delete }
     private PromptKind _promptKind;
     private string _promptPath = string.Empty;
@@ -413,6 +415,85 @@ public partial class WorkspaceGalleryWindow : Window
     {
         if (task.Status == TaskStatus.Completed && !string.IsNullOrEmpty(task.Info?.FilePath))
             Dispatcher.UIThread.Post(ScheduleRefresh);
+    }
+
+    private static (string Path, string Name, bool IsDefault) DropTarget(DragEventArgs e)
+    {
+        // Dropping on a workspace explicitly targets it without changing the next capture's destination.
+        string? folder = e.Source is Control { DataContext: WorkspaceChoice { All: false } place }
+            ? place.Folder : Catalog.ActiveFolder;
+        return folder == null
+            ? (TaskHelpers.GetScreenshotsFolder(), "Predeterminado", true)
+            : (folder, new DirectoryInfo(folder).Name, false);
+    }
+
+    private bool CanDrop(DragEventArgs e) => !_closed && !_importing && !PromptOverlay.IsVisible &&
+        (e.DragEffects & DragDropEffects.Copy) != 0;
+
+    private void OnMediaDrag(object? sender, DragEventArgs e)
+    {
+        bool accept = CanDrop(e) && (_dragHasMedia ??= e.DataTransfer.TryGetFiles()?.OfType<IStorageFile>()
+            .Any(file => WorkspaceCatalog.IsMedia(file.Name)) == true);
+        e.DragEffects = accept ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+        DropOverlay.IsVisible = accept;
+        if (!accept) return;
+        var target = DropTarget(e);
+        if (DropFolder.Text == target.Path) return;
+        DropLabel.Text = $"Suelta para copiar en «{target.Name}»";
+        DropFolder.Text = target.Path;
+    }
+
+    private void OnMediaLeave(object? sender, DragEventArgs e)
+    {
+        DropOverlay.IsVisible = false;
+        _dragHasMedia = null;
+        e.Handled = true;
+    }
+
+    private async void OnMediaDrop(object? sender, DragEventArgs e)
+    {
+        DropOverlay.IsVisible = false;
+        _dragHasMedia = null;
+        e.Handled = true;
+        // Read the native data transfer before returning to the drag source.
+        string[] paths = CanDrop(e) ? e.DataTransfer.TryGetFiles()?.OfType<IStorageFile>()
+            .Select(file => file.TryGetLocalPath()).OfType<string>().ToArray() ?? [] : [];
+        if (!paths.Any(WorkspaceCatalog.IsMedia))
+        {
+            e.DragEffects = DragDropEffects.None;
+            return;
+        }
+
+        e.DragEffects = DragDropEffects.Copy;
+        var target = DropTarget(e);
+        _importing = true;
+        ShowNotice($"Copiando en «{target.Name}»…");
+        try
+        {
+            MediaImportResult result = await Task.Run(() =>
+            {
+                if (target.IsDefault) Directory.CreateDirectory(target.Path);
+                return WorkspaceCatalog.ImportMedia(target.Path, paths);
+            });
+            if (_closed) return;
+            await LoadFilesAsync();
+            if (_closed) return;
+            string message = result.Copied == 1 ? $"1 archivo copiado en «{target.Name}»." :
+                $"{result.Copied} archivos copiados en «{target.Name}».";
+            if (result.Skipped > 0) message += $" Se omitieron {result.Skipped} por formato o duplicado.";
+            if (result.Failed > 0) message += $" Fallos de copia · {result.Failed}. {result.FirstError}";
+            ShowNotice(message);
+        }
+        catch (Exception ex)
+        {
+            DebugHelper.WriteException(ex);
+            if (!_closed) ShowNotice("No se pudo copiar en la carpeta de destino. " + ex.Message);
+        }
+        finally
+        {
+            _importing = false;
+        }
     }
 
     private void ScheduleRefresh()

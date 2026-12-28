@@ -30,6 +30,58 @@ public sealed class WorkspaceCatalogTests : IDisposable
     }
 
     [Fact]
+    public void ImportCopiesMediaOnlyAndKeepsTheOriginals()
+    {
+        string destination = _root.CreateSubdirectory("Destino").FullName;
+        string photo = Write(_root.FullName, "foto.PNG");
+        string video = Write(_root.FullName, "vídeo.mp4");
+        string notes = Write(_root.FullName, "notes.txt");
+        string partial = Write(_root.FullName, $"clip-recording-{Guid.NewGuid():N}.mp4");
+        string local = Write(destination, "a.jpg");
+        var result = WorkspaceCatalog.ImportMedia(destination, [photo, video, notes, partial, local, photo]);
+        Assert.Equal(2, result.Copied);
+        Assert.Equal(4, result.Skipped);
+        Assert.Equal(0, result.Failed);
+        Assert.Equal(3, Directory.GetFiles(destination).Length);
+        foreach (string original in new[] { photo, video })
+        {
+            Assert.Equal(File.ReadAllBytes(original), File.ReadAllBytes(Path.Combine(destination, Path.GetFileName(original))));
+        }
+    }
+
+    [Fact]
+    public void ImportDoesNotOverwriteFilesOrCollideWithFolders()
+    {
+        string destination = _root.CreateSubdirectory("Destino").FullName;
+        string first = Write(_root.FullName, "foto.png");
+        string second = Write(_root.CreateSubdirectory("Otra").FullName, "foto.png");
+        File.WriteAllText(second, "second");
+        string existing = Write(destination, "foto.png");
+        File.WriteAllText(existing, "original");
+        Directory.CreateDirectory(Path.Combine(destination, "foto (2).png"));
+        var result = WorkspaceCatalog.ImportMedia(destination, [first, second]);
+        Assert.Equal(2, result.Copied);
+        Assert.Equal("original", File.ReadAllText(existing));
+        Assert.Equal("test", File.ReadAllText(Path.Combine(destination, "foto (3).png")));
+        Assert.Equal("second", File.ReadAllText(Path.Combine(destination, "foto (4).png")));
+        Assert.Empty(Directory.GetFiles(destination, "*.tmp"));
+    }
+
+    [Fact]
+    public void ImportContinuesAfterMissingSourceAndDoesNotRecreateAnUnavailableWorkspace()
+    {
+        string video = Write(_root.FullName, "clip.mp4");
+        string destination = _root.CreateSubdirectory("Destino").FullName;
+        var result = WorkspaceCatalog.ImportMedia(destination, [Path.Combine(_root.FullName, "missing.png"), video]);
+        Assert.Equal(1, result.Copied);
+        Assert.Equal(1, result.Failed);
+        Assert.Equal("clip.mp4", Path.GetFileName(Assert.Single(Directory.GetFiles(destination))));
+        string missing = Path.Combine(_root.FullName, "unlinked");
+        Assert.Equal(1, WorkspaceCatalog.ImportMedia(missing, [video]).Failed);
+        Assert.False(Directory.Exists(missing));
+    }
+
+    [Fact]
     public void RenameKeepsTheFolderAndExtensionAndNeverReplacesAnotherFile()
     {
         string source = Write(_root.FullName, "original.MP4");

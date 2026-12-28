@@ -11,6 +11,8 @@ using System.Threading;
 
 namespace ShareX.HistoryLib;
 
+public sealed record MediaImportResult(int Copied, int Skipped, int Failed, string? FirstError);
+
 /// <summary>Only the registered folders and the destination are persisted. "All" is a view, never a destination.</summary>
 public sealed class WorkspaceCatalog
 {
@@ -74,6 +76,76 @@ public sealed class WorkspaceCatalog
         return destination;
     }
 
+    /// <summary>Copy local media into one fixed destination without starting any upload or capture tasks.</summary>
+    public static MediaImportResult ImportMedia(string destination, IEnumerable<string> sources)
+    {
+        string folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination));
+        HashSet<string> seen = new(Paths);
+        int copied = 0, skipped = 0, failed = 0;
+        string? firstError = null;
+        foreach (string source in sources)
+        {
+            try
+            {
+                if (!Path.IsPathFullyQualified(source) || !IsMedia(source))
+                {
+                    skipped++;
+                    continue;
+                }
+
+                string path = Path.GetFullPath(source);
+                if (!seen.Add(path) || Paths.Equals(Path.GetDirectoryName(path), folder))
+                {
+                    skipped++;
+                    continue;
+                }
+
+                CopyMediaFile(path, folder);
+                copied++;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                failed++;
+                firstError ??= Path.GetFileName(source) + " · " + ex.Message;
+            }
+        }
+        return new(copied, skipped, failed, firstError);
+    }
+
+    private static void CopyMediaFile(string source, string folder)
+    {
+        // Keep partial video files out of gallery scans until the copy is complete.
+        string temp = Path.Combine(folder, $".sharex-{Guid.NewGuid():N}.tmp");
+        using FileStream input = File.OpenRead(source);
+        if (input.Length == 0) throw new IOException("El archivo está vacío.");
+        FileStream output = new(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        try
+        {
+            using (output) input.CopyTo(output);
+            string stem = Path.GetFileNameWithoutExtension(source);
+            string extension = Path.GetExtension(source);
+            for (int n = 1; ; n++)
+            {
+                string name = n == 1 ? Path.GetFileName(source) : $"{stem} ({n}){extension}";
+                string target = Path.Combine(folder, name);
+                try
+                {
+                    File.Move(temp, target, overwrite: false);
+                    return;
+                }
+                catch (IOException) when (File.Exists(target) || Directory.Exists(target))
+                {
+                    // A concurrent import may have claimed this name.
+                }
+            }
+        }
+        catch
+        {
+            File.Delete(temp);
+            throw;
+        }
+    }
+
     /// <summary>Read only the top level of each folder. Never import files into the history database.</summary>
     public static FileInfo[] ReadMedia(IEnumerable<string> folders, IEnumerable<string> history,
         ICollection<string> unavailable, CancellationToken token)
@@ -111,7 +183,7 @@ public sealed class WorkspaceCatalog
             .ThenBy(file => file.FullName, Paths).ToArray();
     }
 
-    private static bool IsMedia(string path)
+    public static bool IsMedia(string path)
     {
         if (!FileHelpers.IsImageFile(path) && !FileHelpers.IsVideoFile(path)) return false;
 

@@ -6,7 +6,9 @@
         xmlns:local="using:ShareX"
         x:Class="ShareX.WorkspaceGalleryWindow"
         Title="ShareX · Galería" Width="948" Height="610" MinWidth="736" MinHeight="460"
-        WindowStartupLocation="Manual" ShowInTaskbar="False">
+        WindowStartupLocation="Manual" ShowInTaskbar="False"
+        DragDrop.AllowDrop="True" DragDrop.DragEnter="OnMediaDrag" DragDrop.DragOver="OnMediaDrag"
+        DragDrop.DragLeave="OnMediaLeave" DragDrop.Drop="OnMediaDrop">
     <Window.Styles>
         <Style Selector="ListBox.media, ListBox.places">
             <Setter Property="Background" Value="Transparent"/>
@@ -176,7 +178,24 @@
                         <ui:IconPresenter Icon="{x:Static icons:AppIcons.Images}" HorizontalAlignment="Center" FontSize="36"
                                           Foreground="{DynamicResource ShareX.Brush.Text.Secondary}"/>
                         <TextBlock x:Name="EmptyLabel" Text="Cargando archivos…" TextAlignment="Center"/>
+                        <TextBlock Text="También puedes arrastrar imágenes o vídeos aquí." TextAlignment="Center"
+                                   Foreground="{DynamicResource ShareX.Brush.Text.Secondary}" TextWrapping="Wrap"/>
                     </StackPanel>
+                    <Border x:Name="DropOverlay" IsVisible="False" IsHitTestVisible="False" Margin="5"
+                            Background="{DynamicResource ShareX.Brush.Overlay.Modal}" CornerRadius="9" BorderThickness="2"
+                            BorderBrush="{DynamicResource ShareX.Brush.Accent.Border}">
+                        <Border Background="{DynamicResource ShareX.Brush.Background.Panel}" CornerRadius="9" Padding="20,16"
+                                HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12">
+                            <StackPanel Spacing="6">
+                                <ui:IconPresenter Icon="{x:Static icons:AppIcons.FileDownload}" FontSize="26"
+                                                  Foreground="{DynamicResource ShareX.Brush.Accent.Icon}" HorizontalAlignment="Center"/>
+                                <TextBlock x:Name="DropLabel" FontSize="16" FontWeight="SemiBold" TextAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" MaxLines="1"/>
+                                <TextBlock x:Name="DropFolder" FontSize="12" TextAlignment="Center" TextWrapping="Wrap"
+                                           MaxLines="3" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource ShareX.Brush.Text.Secondary}"/>
+                            </StackPanel>
+                        </Border>
+                    </Border>
                 </Grid>
             </Grid>
         </Grid>
