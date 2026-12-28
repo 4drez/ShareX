@@ -69,6 +69,7 @@ public partial class WorkspaceGalleryWindow : Window
             {
                 if (_instance.WindowState == Avalonia.Controls.WindowState.Minimized)
                     _instance.WindowState = Avalonia.Controls.WindowState.Normal;
+                if (!_instance.IsVisible) _instance.Show();
                 _instance.Activate();
                 _instance.ScheduleRefresh();
             }
@@ -79,11 +80,13 @@ public partial class WorkspaceGalleryWindow : Window
     {
         InitializeComponent();
         RequestedThemeVariant = ThemeManager.GetCurrentTheme();
+        Topmost = ApplicationState.Settings.WorkspaceGalleryTopmost;
         SettingsButton.Flyout = CreateSettingsMenu();
         Opened += OnOpened;
         Closed += OnClosed;
         KeyDown += OnKeyDownGallery;
         InitializeMediaSelection();
+        MediaRows.AddHandler(PointerWheelChangedEvent, OnGalleryWheel, RoutingStrategies.Tunnel);
         MediaRows.AddHandler(KeyDownEvent, OnMediaKeyDown, RoutingStrategies.Tunnel);
         Places.SelectionChanged += OnPlaceSelected;
         _copyFeedback.Tick += (_, _) => ResetCopyLabel();
@@ -97,8 +100,9 @@ public partial class WorkspaceGalleryWindow : Window
         MediaType.SelectionChanged += (_, _) => RenderFiles();
         MediaRows.SizeChanged += (_, _) =>
         {
-            int columns = Math.Max(1, (int)((MediaRows.Bounds.Width - 20) / 220));
+            int columns = ColumnsForWidth();
             if (columns == _columns) return;
+            EndMarquee(cancel: true);
             _columns = columns;
             ArrangeRows();
         };
@@ -121,6 +125,7 @@ public partial class WorkspaceGalleryWindow : Window
 
     private async void OnOpened(object? sender, EventArgs e)
     {
+        Opened -= OnOpened;
         _loader.RenderScaling = RenderScaling;
         _columns = Math.Max(1, _columns);
         LinkButton.IsEnabled = StorageProvider.CanPickFolder;
@@ -150,7 +155,7 @@ public partial class WorkspaceGalleryWindow : Window
         return item;
     }
 
-    private static MenuFlyout CreateSettingsMenu()
+    private MenuFlyout CreateSettingsMenu()
     {
         MenuFlyout menu = new() { Placement = PlacementMode.BottomEdgeAlignedRight };
         MenuItem Add(string title, string icon, Action open)
@@ -160,6 +165,7 @@ public partial class WorkspaceGalleryWindow : Window
             return item;
         }
 
+        AddViewSettings(menu);
         Add("Ajustes de la aplicación", AppIcons.Settings, () => MainWindowIntegration.ExecuteCommand(MainFormCommand.ApplicationSettings));
         Add("Atajos de teclado", AppIcons.Keyboard, () => MainWindowIntegration.ExecuteCommand(MainFormCommand.HotkeySettings))
             .IsEnabled = ApplicationState.HotkeyManager != null;
@@ -285,7 +291,7 @@ public partial class WorkspaceGalleryWindow : Window
 
     private void PromptDeleteSelection()
     {
-        if (_selectionCount == 0 || !DeleteButton.IsEnabled || _dragPaths != null || PromptOverlay.IsVisible) return;
+        if (_selectionCount == 0 || !DeleteButton.IsEnabled || IsDraggingMedia || PromptOverlay.IsVisible) return;
         ShowPrompt(PromptKind.Delete, SelectedPaths());
     }
 
@@ -467,7 +473,7 @@ public partial class WorkspaceGalleryWindow : Window
             : (folder, new DirectoryInfo(folder).Name, false);
     }
 
-    private bool CanDrop(DragEventArgs e) => !_closed && !_importing && _dragPaths == null && !PromptOverlay.IsVisible &&
+    private bool CanDrop(DragEventArgs e) => !_closed && !_importing && !IsDraggingMedia && !PromptOverlay.IsVisible &&
         (e.DragEffects & DragDropEffects.Copy) != 0;
 
     private void OnMediaDrag(object? sender, DragEventArgs e)
@@ -514,6 +520,7 @@ public partial class WorkspaceGalleryWindow : Window
         if (_closed || _importing || paths.Length == 0) return;
         _importing = true;
         DeleteButton.IsEnabled = false;
+        UpdateEditButton();
         bool move = mode == WorkspaceTransfer.Move;
         var history = move ? ApplicationState.HistoryManager : null;
         ShowNotice(move ? $"Moviendo a «{target.Name}»…" : $"Copiando en «{target.Name}»…");
@@ -544,6 +551,7 @@ public partial class WorkspaceGalleryWindow : Window
         {
             _importing = false;
             DeleteButton.IsEnabled = PlatformServices.Current.Shell.RecycleFileSupport.IsSupported;
+            UpdateEditButton();
         }
     }
 
@@ -559,7 +567,7 @@ public partial class WorkspaceGalleryWindow : Window
     private async Task LoadFilesAsync(bool clear = false)
     {
         if (_closed) return;
-        if (!clear && _dragPaths != null)
+        if (!clear && IsDraggingMedia)
         {
             ScheduleRefresh();
             return;
@@ -628,18 +636,25 @@ public partial class WorkspaceGalleryWindow : Window
     {
         _filter.Stop();
         if (_closed) return;
+        if (IsDraggingMedia)
+        {
+            _filter.Start();
+            return;
+        }
         HashSet<string> selectedPaths = SelectedPaths().ToHashSet();
         string? anchorPath = _selectionAnchor?.Item.FilePath;
         ClearRows();
         string query = SearchBox.Text?.Trim() ?? string.Empty;
         int kind = MediaType.SelectedIndex;
-        foreach (FileInfo file in _files)
+        int width = ThumbnailWidth;
+        int height = (int)Math.Ceiling(width * 9d / 16);
+        foreach (FileInfo file in OrderedFiles())
         {
             if (!file.Name.Contains(query, StringComparison.OrdinalIgnoreCase)) continue;
             if (kind == 1 && !FileHelpers.IsImageFile(file.Name)) continue;
             if (kind == 2 && !FileHelpers.IsVideoFile(file.Name)) continue;
             HistoryItem item = new() { FilePath = file.FullName, FileName = file.Name };
-            _entries.Add(new ImageHistoryEntry(item, 198, 112, ImageHistoryThumbnailHeaderPosition.Bottom));
+            _entries.Add(new ImageHistoryEntry(item, width, height, ImageHistoryThumbnailHeaderPosition.Bottom));
             _entries[^1].IsSelected = selectedPaths.Contains(file.FullName);
             if (file.FullName == anchorPath) _selectionAnchor = _entries[^1];
         }
@@ -665,6 +680,7 @@ public partial class WorkspaceGalleryWindow : Window
 
     private void ClearRows()
     {
+        EndMarquee(cancel: true);
         SelectMedia(null);
         MediaRows.ItemsSource = null;
         foreach (var entry in _visibleTiles.Values) entry.Unrealize();
@@ -722,12 +738,17 @@ public partial class WorkspaceGalleryWindow : Window
         if (!entry.IsSelected) SelectMedia(entry);
         ContextMenu menu = new();
         menu.Items.Add(MenuAction(CopyCaption, AppIcons.ClipboardCopy, CopySelection));
+        menu.Items.Add(MenuAction(_selectionCount == 1 ? "Copiar ruta" : "Copiar rutas", AppIcons.Copy, CopyPaths));
         AddTransferMenus(menu);
         if (_selectionCount == 1)
         {
             if (!entry.IsVideo)
                 menu.Items.Add(MenuAction("Copiar imagen", AppIcons.ClipboardImage, () => CopyMedia([entry.Item.FilePath], asImage: true)));
             menu.Items.Add(new Separator());
+            MenuItem edit = MenuAction(EditLabel.Text!, AppIcons.Edit, EditSelection);
+            edit.IsEnabled = EditButton.IsEnabled;
+            edit.InputGesture = new KeyGesture(Key.E, CommandKey);
+            menu.Items.Add(edit);
             menu.Items.Add(MenuAction("Abrir", AppIcons.ExternalLink, () => OpenMedia(entry)));
             string path = entry.Item.FilePath;
             menu.Items.Add(MenuAction("Mostrar en carpeta", AppIcons.FolderOpen, () => FileHelpers.OpenFolderWithFile(path)));
@@ -747,6 +768,13 @@ public partial class WorkspaceGalleryWindow : Window
     private void OnCopyFile(object? sender, RoutedEventArgs e) => CopySelection();
 
     private void CopySelection() => CopyMedia(SelectedPaths());
+
+    private void CopyPaths()
+    {
+        if (_selectionCount == 0) return;
+        bool copied = ClipboardHelpers.CopyText(string.Join(Environment.NewLine, SelectedPaths()));
+        ShowNotice(copied ? (_selectionCount == 1 ? "Ruta copiada." : "Rutas copiadas.") : "No se pudieron copiar las rutas.");
+    }
 
     private void ResetCopyLabel()
     {
@@ -800,10 +828,15 @@ public partial class WorkspaceGalleryWindow : Window
 
     private async void OnKeyDownGallery(object? sender, KeyEventArgs e)
     {
+        if (!PromptOverlay.IsVisible && !IsDraggingMedia && HandleViewShortcut(e))
+        {
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.Escape)
         {
             e.Handled = true;
-            if (_dragPaths != null) CancelMediaDrag();
+            if (IsDraggingMedia) CancelMediaDrag();
             else if (PromptOverlay.IsVisible) OnCancelPrompt(sender, e);
             else Close();
         }
@@ -818,9 +851,14 @@ public partial class WorkspaceGalleryWindow : Window
             e.Handled = true;
             await LoadFilesAsync();
         }
-        else if (e.KeyModifiers == CommandKey && !PromptOverlay.IsVisible && !SearchBox.IsKeyboardFocusWithin && _dragPaths == null)
+        else if (e.KeyModifiers == CommandKey && !PromptOverlay.IsVisible && !SearchBox.IsKeyboardFocusWithin && !IsDraggingMedia)
         {
-            if (e.Key == Key.C && _selectionCount > 0)
+            if (e.Key == Key.E && _selectionCount == 1)
+            {
+                e.Handled = true;
+                EditSelection();
+            }
+            else if (e.Key == Key.C && _selectionCount > 0)
             {
                 e.Handled = true;
                 CopySelection();

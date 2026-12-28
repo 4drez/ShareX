@@ -71,6 +71,9 @@ namespace ShareX
         public Size MainFormSize = Size.Empty;
 
         public bool OpenWorkspaceGalleryOnClick = true;
+        public bool WorkspaceGalleryTopmost;
+        public int WorkspaceGalleryZoom;
+        public WorkspaceMediaOrder WorkspaceGalleryOrder = WorkspaceMediaOrder.Newest;
         public WorkspaceCatalog CaptureWorkspaces = new WorkspaceCatalog();
 
         public HotkeyType TrayLeftClickAction = HotkeyType.RectangleRegion;
